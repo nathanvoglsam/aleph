@@ -198,7 +198,6 @@ impl<I> IteratorExt for I where I: Iterator {}
 /// It drops all emplaced values and resets associated allocator instance.
 /// If allocator instance is shared, resetting it will have no effect.
 ///
-/// [`handle_alloc_error`]: std::allocalloc::handle_alloc_error
 /// [`allocation_api`]: https://doc.rust-lang.org/beta/unstable-book/library-features/allocator-api.html
 pub struct Blink<A = BlinkAlloc<Global>> {
     drop_list: DropList,

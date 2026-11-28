@@ -66,8 +66,6 @@ pub unsafe trait BlinkAllocator: Allocator {
     /// for, say, [`Vec`] and later then call `reset` safely.
     /// The `Vec` would have to be dropped (or forgotten) before calling `reset`
     /// due to mutable borrow.
-    ///
-    /// [`Vec`]: std::allocvec::Vec
     fn reset(&mut self);
 }
 

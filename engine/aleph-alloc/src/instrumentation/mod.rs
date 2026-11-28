@@ -37,11 +37,17 @@ pub use instrumented::*;
 pub use tagged::*;
 
 /// Utility for getting an [`Allocator`] instance wrapping [`System`] with the given category.
+///
+/// [`Allocator`]: std::alloc::Allocator
+/// [`System`]: std::alloc::System
 pub const fn system<T: IAllocationCategory>() -> Instrumented<T> {
     Instrumented::new(crate::root())
 }
 
 /// Utility for getting an [`Allocator`] instance wrapping [`System`] with a [`Tagged`] allocator.
+///
+/// [`Allocator`]: std::alloc::Allocator
+/// [`System`]: std::alloc::System
 pub const fn system_tagged() -> Tagged {
     Tagged::new(crate::root())
 }

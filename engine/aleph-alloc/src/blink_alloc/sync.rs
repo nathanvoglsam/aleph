@@ -345,10 +345,12 @@ where
     /// Unwrap this allocator, returning the underlying allocator.
     /// Leaks allocated chunks.
     ///
-    /// To deallocate all chunks call [`reset_final`](BlinkAlloc::reset_final) first.
+    /// To deallocate all chunks call [`reset_final`] first.
     ///
     /// The second returned value will use global allocator, so
     /// use with care if this method is used inside global allocator.
+    ///
+    /// [`reset_final`]: crate::blink_alloc::BlinkAlloc::reset_final
     pub fn into_inner(self) -> A {
         let me = ManuallyDrop::new(self);
         unsafe { std::ptr::read(&me.allocator) }

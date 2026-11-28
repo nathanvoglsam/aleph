@@ -98,7 +98,7 @@ impl CategoryInfo {
         }
     }
 
-    /// Constructs a [`CategoryData`] for a given type `T`
+    /// Constructs a [`CategoryInfo`] for a given type `T`
     #[inline(always)]
     pub fn get<T: IAllocationCategory>() -> &'static Self {
         T::info()
