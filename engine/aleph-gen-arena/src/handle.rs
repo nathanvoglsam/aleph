@@ -156,7 +156,7 @@ pub struct HandleFields {
 /// is allocated into or freed and handles will be invalidated correctly.
 ///
 /// We also rely on the '0' value (conveniently an even number) being a 'dead' generation so we can
-/// use [`NonZeroU64`] for our handles.
+/// use [`std::num::NonZeroU64`] for our handles.
 #[repr(transparent)]
 #[derive(Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug, Default)]
 pub struct Generation(pub(crate) u32);
@@ -240,8 +240,8 @@ pub trait HandleType: Copy + Clone {
 /// has a name we can use in the [`Debug`] impl.
 ///
 /// Needs all the other traits so the derives work on [`Handle`]. This should only be implemented
-/// on ZST structs like `struct Thing;` anyway. It's highly recommended to use [`make_handle_id!`]
-/// to do this for you.
+/// on ZST structs like `struct Thing;` anyway. It's highly recommended to use
+/// [`macro@crate::make_handle_id`] to do this for you.
 pub trait HandleId {
     fn name() -> &'static str;
 }
@@ -250,7 +250,7 @@ pub trait HandleId {
 /// refer to.
 ///
 /// [`HandleId`] must be implemented on the generic argument. It is highly recommended that you use
-/// [`make_handle_id!`] to create the handle IDs.
+/// [`macro@crate::make_handle_id`] to create the handle IDs.
 #[repr(transparent)]
 pub struct Handle<T: HandleId> {
     pub(crate) handle: RawHandle,
