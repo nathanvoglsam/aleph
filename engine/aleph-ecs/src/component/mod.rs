@@ -47,8 +47,9 @@ use aleph_alloc::nstr::NStr;
 ///
 /// You aren't expected to use or implement `Component` directly. The interface exposed on this
 /// trait is intended only for use by the ECS implementation. It is also unsafe to implement as the
-/// ECS world assumes that the trait was implemented exactly as the [`register_component`] macro
-/// implements it. Using that macro is safe, implementing this trait by hand is not.
+/// ECS world assumes that the trait was implemented exactly as the
+/// [`macro@crate::register_component`] macro implements it. Using that macro is safe, implementing
+/// this trait by hand is not.
 ///
 /// # Safety
 ///

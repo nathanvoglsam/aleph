@@ -95,8 +95,8 @@ pub struct ComponentInsertionInfo {
     /// The 'id' of the component type that is stored in this pair.
     pub id: ComponentId,
 
-    /// An array of the component type identified by `id`. In context of [`BulkInsertionInfo`] this
-    /// must be valid for a length of at least `count * id -> type.size`.
+    /// An array of the component type identified by `id`. In context of [`EntityInsertionInfo`]
+    /// this must be valid for a length of at least `count * id -> type.size`.
     pub data: NonNull<u8>,
 }
 

@@ -29,7 +29,6 @@
 
 pub extern crate aleph_init_list as init_list;
 pub extern crate aleph_nstr as nstr;
-extern crate core;
 pub extern crate ctor;
 
 pub mod archetype;

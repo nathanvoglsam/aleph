@@ -27,6 +27,9 @@
 // SOFTWARE.
 //
 
+#[cfg(test)]
+mod tests;
+
 use std::alloc::{Allocator, Global};
 use std::borrow::Borrow;
 use std::convert::TryFrom;

@@ -87,7 +87,7 @@ use crate::world::query::{
 /// 'archetype'.
 ///
 /// When an entity is created, starting with an initial set of components, it is assigned to an
-/// archetype that stores exactly those components. It  is stored in a row of the table along with
+/// archetype that stores exactly those components. It is stored in a row of the table along with
 /// all the other entities of the same _shape_. The _shape_ of an entity is a fundamental term that
 /// refers to the set of entities attached to it. The _shape_ of a new entity is determined from the
 /// set of components, it takes a row in the table used for its shape, the components are copied
@@ -635,7 +635,7 @@ impl World {
     ///
     /// Has the additional constraint that a component type can only be referenced once across all
     /// terms in the query. Otherwise, it would be possible to create aliasing mutable references
-    /// via this interface. For example: the query (Read<T>, Write<T>) would match and fetch the
+    /// via this interface. For example: the query (`Read<T>`, `Write<T>`) would match and fetch the
     /// references for the same T twice, once as mutable and as a shared reference. This is UB in
     /// Rust.
     ///

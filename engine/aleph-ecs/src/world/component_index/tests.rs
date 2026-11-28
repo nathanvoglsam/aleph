@@ -27,11 +27,14 @@
 // SOFTWARE.
 //
 
-use crate::component::{ComponentDescription, ComponentId};
-use crate::world::component_index::ComponentIndex;
+use std::ptr::NonNull;
 
-/// Builds a `ComponentDescription` directly (bypassing the global auto-registration counter, which
-/// must not be touched from within tests) so the stored `id` can be set to an arbitrary value.
+use aleph_gen_arena::HandleType;
+
+use crate::component::{ComponentDescription, ComponentId};
+use crate::entity::EntityHandle;
+use crate::world::component_index::{ComponentArchetypeRecord, ComponentIndex};
+
 fn description_with_id(id: u32) -> ComponentDescription {
     ComponentDescription {
         id: ComponentId(id),
@@ -40,6 +43,16 @@ fn description_with_id(id: u32) -> ComponentDescription {
         name: crate::nstr::nstr!("test"),
         destructor: None,
     }
+}
+
+unsafe extern "C" fn noop_destructor(_ptr: NonNull<()>, _count: u64) {}
+
+#[test]
+fn new_creates_empty_index() {
+    let index = ComponentIndex::new();
+
+    assert!(index.get(ComponentId(0)).is_none());
+    assert!(index.get(ComponentId(1)).is_none());
 }
 
 #[test]
@@ -61,4 +74,142 @@ fn push_assigns_index_matching_id() {
     // so that lookups keyed on `desc.id` agree with the index position.
     assert_eq!(index.get(ComponentId(0)).unwrap().desc.id, ComponentId(0));
     assert_eq!(index.get(ComponentId(1)).unwrap().desc.id, ComponentId(1));
+}
+
+#[test]
+fn push_assigns_sequential_ids_across_many_entries() {
+    let mut index = ComponentIndex::new();
+    let desc = description_with_id(0);
+
+    for expected in 0..16u32 {
+        let id = index.push(&desc);
+        assert_eq!(id, ComponentId(expected));
+    }
+}
+
+#[test]
+fn push_preserves_description_fields_except_id() {
+    let mut index = ComponentIndex::new();
+
+    let desc = ComponentDescription {
+        id: ComponentId(1234),
+        size: 42,
+        align: 16,
+        name: crate::nstr::nstr!("custom"),
+        destructor: Some(noop_destructor),
+    };
+
+    index.push(&desc);
+
+    let entry = index.get(ComponentId(0)).unwrap();
+    assert_eq!(entry.desc.id, ComponentId(0));
+    assert_eq!(entry.desc.size, 42);
+    assert_eq!(entry.desc.align, 16);
+    assert_eq!(entry.desc.name, crate::nstr::nstr!("custom"));
+    assert!(std::ptr::fn_addr_eq(
+        entry.desc.destructor.unwrap(),
+        desc.destructor.unwrap()
+    ));
+}
+
+#[test]
+fn get_returns_none_for_out_of_range() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    // Only a single entry exists at index 0; anything beyond is out of range.
+    assert!(index.get(ComponentId(1)).is_none());
+    assert!(index.get(ComponentId(u32::MAX)).is_none());
+}
+
+#[test]
+fn get_returns_entry_for_valid_id() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+    index.push(&description_with_id(0));
+
+    assert_eq!(index.get(ComponentId(0)).unwrap().desc.id, ComponentId(0));
+    assert_eq!(index.get(ComponentId(1)).unwrap().desc.id, ComponentId(1));
+}
+
+#[test]
+fn get_mut_returns_none_for_out_of_range() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    assert!(index.get_mut(ComponentId(1)).is_none());
+}
+
+#[test]
+fn get_mut_allows_mutation() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    let entry = index.get_mut(ComponentId(0)).unwrap();
+    entry.singleton = Some(EntityHandle::dangling());
+
+    assert_eq!(
+        index.get(ComponentId(0)).unwrap().singleton,
+        Some(EntityHandle::dangling())
+    );
+}
+
+#[test]
+fn index_trait_accesses_entry() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    assert_eq!(index[ComponentId(0)].desc.id, ComponentId(0));
+}
+
+#[test]
+fn index_mut_trait_allows_mutation() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    index[ComponentId(0)].desc.name = crate::nstr::nstr!("renamed");
+
+    assert_eq!(
+        index[ComponentId(0)].desc.name,
+        crate::nstr::nstr!("renamed")
+    );
+}
+
+#[test]
+#[should_panic]
+fn index_trait_panics_for_out_of_range_id() {
+    let index = ComponentIndex::new();
+
+    let _ = &index[ComponentId(0)];
+}
+
+#[test]
+#[should_panic]
+fn index_mut_trait_panics_for_out_of_range_id() {
+    let mut index = ComponentIndex::new();
+
+    let _ = &mut index[ComponentId(u32::MAX)];
+}
+
+#[test]
+fn new_entries_have_empty_archetypes_and_no_singleton() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    let entry = index.get(ComponentId(0)).unwrap();
+    assert!(entry.archetypes.is_empty());
+    assert!(entry.singleton.is_none());
+}
+
+#[test]
+fn archetype_record_can_be_inserted_and_read() {
+    let mut index = ComponentIndex::new();
+    index.push(&description_with_id(0));
+
+    let record = ComponentArchetypeRecord { column: 3 };
+    index[ComponentId(0)].archetypes.insert(7, record.clone());
+
+    let entry = &index[ComponentId(0)];
+    assert_eq!(entry.archetypes.len(), 1);
+    assert_eq!(entry.archetypes.get(&7), Some(&record));
 }
