@@ -436,9 +436,6 @@ unsafe extern "C" {
     ///
     /// This function is described by the mimalloc documentation as "relatively
     /// fast".
-    ///
-    /// See also [`mi_heap_check_owned`], which is (much) slower and slightly
-    /// more precise, but only concerns a single `mi_heap`.
     pub fn mi_is_in_heap_region(p: *const c_void) -> bool;
 
     /// Layout-aware deallocation: Like [`mi_free`](crate::mi_free), but accepts
@@ -753,7 +750,7 @@ unsafe extern "C" {
     /// These options are not exposed as constants for stability reasons,
     /// however you can still use them as arguments to this and other
     /// `mi_option_` functions if needed, see the mimalloc documentation for
-    /// details: https://microsoft.github.io/mimalloc/group__options.html
+    /// details: [here](https://microsoft.github.io/mimalloc/group__options.html)
     ///
     /// Note: this function is not thread safe.
     pub fn mi_option_get(option: mi_option_t) -> c_long;
@@ -1076,8 +1073,6 @@ unsafe extern "C" {
     /// if `p` points to a block in the default heap, false otherwise.
     ///
     /// Note: expensive function, linear in the pages in the heap.
-    ///
-    /// See [`mi_heap_contains_block`], [`mi_heap_get_default`]
     pub fn mi_check_owned(p: *const c_void) -> bool;
 
     /// Visit all areas and blocks in `heap`.
