@@ -46,10 +46,10 @@ use crate::component::ComponentId;
 /// ids in this data structure has no semantic meaning so it is perfectly valid to use the sort
 /// ordering for optimization.
 ///
-/// By keeping the ids sorted we make the very rare insertion and removal operations O(log n)
-/// while making important set operations O(n). Using an unsorted list would make most set
-/// operations become O(n^2) while making the rare insertions and removals O(1). Fast comparisons
-/// will dominate performance for our use-case so this is what we optimize for.
+/// By keeping the ids sorted we make the very rare insertion and removal operations require a
+/// binary search while making important set operations O(n). Using an unsorted list would make most
+/// set operations become O(n^2) while making the rare insertions and removals O(n). Fast
+/// comparisons will dominate performance for our use-case so this is what we optimize for.
 ///
 /// For example: subset checks. With an unsorted list, to intersect two layout sets would require
 /// the worst case of comparing every element in one list with every element in the other list. With
@@ -57,10 +57,11 @@ use crate::component::ComponentId;
 ///
 /// # Algorithmic Complexity
 ///
-/// - Insertion: O(log N) where N = number of member components.
-/// - Removal: O(log N) where N = number of member components.
+/// - Insertion: O(N) where N = number of member components.
+/// - Removal: O(N) where N = number of member components.
 /// - Subset Check: O(N) where N = number of member components.
-/// - Disjoint Check: O(N log N) where N = number of member components.
+/// - Disjoint Check: O(N log M) where N = number of member components and M = number of member
+///   components in the other set.
 ///
 #[derive(Debug)]
 #[repr(transparent)]

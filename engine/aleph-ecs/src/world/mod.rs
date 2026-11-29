@@ -177,6 +177,31 @@ use crate::world::query::{
 /// The list of components is constructed before `fn main()` is ever called. The IDs are assigned
 /// lazily, however in practice they will all be assigned on the first call to [`World::new`].
 ///
+/// # Singletons
+///
+/// The singleton API covers the following functions:
+///
+/// - [`World::insert_singleton`]
+/// - [`World::remove_singleton`]
+/// - [`World::get_singleton_ref`]
+/// - [`World::get_singleton_mut`]
+///
+/// These functions allow storing objects in the world that can be retrieved with their type ID as
+/// the handle. Because their type _is_ the handle it also means they're unique within the world.
+///
+/// The advantage of this API is that their ID is in the same space as regular component IDs. A
+/// hypothetical scheduler that schedules access to component queries can also schedule access to
+/// singleton objects with no extra complexity, since singletons are just entities.
+///
+/// Because singletons are just an entity, they may appear in regular component queries like any
+/// other component on an entity. This isn't always desirable, but as far as the data model of the
+/// ECS is concerned this is perfectly valid. In practice, we expect that the set of singleton
+/// component types and regular component types will be disjoint.
+///
+/// Interacting with singletons via the regular component/entity APIs is completely valid. Mutating
+/// the singleton entity via that API is discouraged, since it may lead to unexpected behaviour.
+/// The singleton API is resilient to mutation via the regular component/entity APIs.
+///
 pub struct World {
     /// Holds all the components that have been registered with the World
     pub(crate) components: ComponentIndex,

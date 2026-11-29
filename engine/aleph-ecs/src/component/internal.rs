@@ -37,8 +37,7 @@ use crate::EcsRoot;
 use crate::component::{ComponentDescription, ComponentId};
 
 /// A type alias for a configuration of `std::hash::HashMap` that efficiently uses `ComponentTypeId`
-/// as a key. This alias is special as it skips hashing the `ComponentTypeId` and uses that id
-/// directly as the key.
+/// as a key.
 pub type ComponentIdMap<T> = BHashMap<ComponentId, T, EcsRoot>;
 
 /// A lazily initialized table of all types registered into the object system.
