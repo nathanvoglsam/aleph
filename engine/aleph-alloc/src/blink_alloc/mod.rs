@@ -59,6 +59,7 @@ mod blink;
 mod drop_list;
 mod global;
 mod local;
+mod stack;
 
 mod sync;
 
@@ -73,6 +74,7 @@ pub use cache::BlinkAllocCache;
 pub use global::local::UnsafeGlobalBlinkAlloc;
 pub use global::sync::GlobalBlinkAlloc;
 pub use local::BlinkAlloc;
+pub use stack::{StackBlinkAlloc, StackBlinkAllocRef};
 pub use sync::{LocalBlinkAlloc, SyncBlinkAlloc};
 
 pub(crate) trait ResultExt<T> {
