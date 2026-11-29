@@ -711,14 +711,14 @@ impl World {
 
             let mut count = 0;
             for (i, v) in Q::query_info().enumerate() {
-                count = usize::max(count, i);
+                count += 1;
                 let i = components
                     .get_mut(i)
                     .expect("Must have less than 64 query items");
                 *i = v.id;
             }
 
-            let components = &mut components[0..=count];
+            let components = &mut components[0..count];
             components.sort_unstable();
             let _layout = TypeLayout::from_inner(&components)
                 .expect("Must be no duplicate components referenced in query");
