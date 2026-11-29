@@ -37,6 +37,7 @@ use std::alloc::{Allocator, Global};
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 
+use aleph_alloc::blink_alloc::StackBlinkAlloc;
 use aleph_alloc::instrumentation::system;
 use aleph_alloc::{BHashMap, BHashSet};
 
@@ -683,9 +684,25 @@ impl World {
     /// references, which it is perfectly sound to alias. Using the same twice is nonsense, but it
     /// isn't unsound for read-only access.
     ///
+    /// # Allocation
+    ///
+    /// This query will use a stack-allocated buffer of 1024 bytes for any temporary allocations
+    /// needed during query matching. Use [`World::query_one_mut_in`] if you want to provide a
+    /// custom allocator with more capacity.
     pub fn query_one_mut<Q: ComponentQuery>(
         &mut self,
         entity: EntityHandle,
+    ) -> Option<ComponentQueryItem<'_, Q>> {
+        let stack_alloc = std::pin::pin!(StackBlinkAlloc::<1024>::new());
+        self.query_one_mut_in::<Q, _>(entity, stack_alloc.as_ref().allocator())
+    }
+
+    /// Allocator aware version of [`World::query_one_mut`]. Uses the provided scratch allocator
+    /// for any temporary allocations needed during query matching.
+    pub fn query_one_mut_in<Q: ComponentQuery, A: Allocator>(
+        &mut self,
+        entity: EntityHandle,
+        scratch_alloc: A,
     ) -> Option<ComponentQueryItem<'_, Q>> {
         // First verify the entity is live before we do our more expensive validation
         let location = self.entities.get_ref(entity)?;
@@ -707,18 +724,12 @@ impl World {
         // We then produce a 'TypeLayout' using the validated path. This provides exactly the
         // validation we need.
         {
-            let mut components = [ComponentId(0); 64];
+            let mut components = Vec::with_capacity_in(32, scratch_alloc);
 
-            let mut count = 0;
-            for (i, v) in Q::query_info().enumerate() {
-                count += 1;
-                let i = components
-                    .get_mut(i)
-                    .expect("Must have less than 64 query items");
-                *i = v.id;
+            for v in Q::query_info() {
+                components.push(v.id);
             }
 
-            let components = &mut components[0..count];
             components.sort_unstable();
             let _layout = TypeLayout::from_inner(&components)
                 .expect("Must be no duplicate components referenced in query");
@@ -770,8 +781,24 @@ impl World {
     /// This function re-uses the same machinery as [`World::query_mut`], which _must_ do the
     /// duplicate component term check. We don't think it's worth having the extra machinery to
     /// skip the check here.
+    ///
+    /// # Allocation
+    ///
+    /// This query will use a stack-allocated buffer of 1024 bytes for any temporary allocations
+    /// needed during query matching. Use [`World::query_in`] if you want to provide a custom
+    /// allocator with more capacity.
     pub fn query<Q: ReadOnlyComponentQuery>(&self) -> QueryRef<'_, Q> {
-        let matches = self.find_query_matches::<Q>();
+        let stack_alloc = std::pin::pin!(StackBlinkAlloc::<1024>::new());
+        self.query_in::<Q, _>(&stack_alloc.as_ref().allocator())
+    }
+
+    /// Allocator aware version of [`World::query`]. Uses the provided scratch allocator for any
+    /// temporary allocations needed during query matching.
+    pub fn query_in<Q: ReadOnlyComponentQuery, A: Allocator>(
+        &self,
+        scratch_alloc: &A,
+    ) -> QueryRef<'_, Q> {
+        let matches = self.find_query_matches::<Q, A>(scratch_alloc);
 
         unsafe {
             QueryRef::<Q> {
@@ -790,8 +817,24 @@ impl World {
     /// Much like [`World::query_one_mut`], the same component type can not appear in more than one
     /// query term. This is to prevent unsound mutable aliasing by trying to read and write a
     /// component in the same query.
+    ///
+    /// # Allocation
+    ///
+    /// This query will use a stack-allocated buffer of 1024 bytes for any temporary allocations
+    /// needed during query matching. Use [`World::query_mut_in`] if you want to provide a custom
+    /// allocator with more capacity.
     pub fn query_mut<Q: ComponentQuery>(&mut self) -> QueryMut<'_, Q> {
-        let matches = self.find_query_matches::<Q>();
+        let stack_alloc = std::pin::pin!(StackBlinkAlloc::<1024>::new());
+        self.query_mut_in::<Q, _>(&stack_alloc.as_ref().allocator())
+    }
+
+    /// Allocator aware version of [`World::query_mut`]. Uses the provided scratch allocator for any
+    /// temporary allocations needed during query matching.
+    pub fn query_mut_in<Q: ComponentQuery, A: Allocator>(
+        &mut self,
+        scratch_alloc: &A,
+    ) -> QueryMut<'_, Q> {
+        let matches = self.find_query_matches::<Q, A>(scratch_alloc);
 
         unsafe {
             QueryMut::<Q> {
@@ -805,8 +848,24 @@ impl World {
     ///
     /// Queries match on types, so what this function does in practice is finds every _archetype_
     /// that matches `Q` and clears it, dropping all components and releasing all entity handles.
+    ///
+    /// # Allocation
+    ///
+    /// This function will use a stack-allocated buffer of 1024 bytes for any temporary allocations
+    /// needed during query matching. Use [`World::remove_matching_in`] if you want to provide a
+    /// custom allocator with more capacity.
     pub fn remove_matching<Q: ReadOnlyComponentQuery>(&mut self) {
-        let matches = self.find_query_matches::<Q>();
+        let stack_alloc = std::pin::pin!(StackBlinkAlloc::<1024>::new());
+        self.remove_matching_in::<Q, _>(&stack_alloc.as_ref().allocator())
+    }
+
+    /// Allocator aware version of [`World::remove_matching`]. Uses the provided scratch allocator
+    /// for any temporary allocations needed during query matching.
+    pub fn remove_matching_in<Q: ReadOnlyComponentQuery, A: Allocator>(
+        &mut self,
+        scratch_alloc: &A,
+    ) {
+        let matches = self.find_query_matches::<Q, A>(scratch_alloc);
         for i in matches {
             // First we free all the entity handles so the entities in the matching archetype will
             // become unavailable as they will be considered dead.
@@ -1444,46 +1503,34 @@ impl World {
         }
     }
 
-    fn find_query_matches<Q: ComponentQuery>(&self) -> BHashSet<usize, EcsRoot> {
-        let mut matches = [ComponentId(0); 64];
-        let mut required = [ComponentId(0); 64];
-        let mut denied = [ComponentId(0); 64];
+    fn find_query_matches<Q: ComponentQuery, A: Allocator>(
+        &self,
+        scratch_alloc: &A,
+    ) -> BHashSet<usize, EcsRoot> {
+        let mut matches = Vec::with_capacity_in(32, scratch_alloc);
+        let mut required = Vec::with_capacity_in(32, scratch_alloc);
+        let mut denied = Vec::with_capacity_in(32, scratch_alloc);
 
-        let (required, denied) = {
-            let mut matches_count = 0;
-            let mut required_count = 0;
-            let mut denied_count = 0;
+        {
             for v in Q::query_info() {
-                matches[matches_count] = v.id;
-                matches_count += 1;
+                matches.push(v.id);
                 if v.required {
-                    required[required_count] = v.id;
-                    required_count += 1;
+                    required.push(v.id);
                 } else {
-                    denied[denied_count] = v.id;
-                    denied_count += 1;
+                    denied.push(v.id);
                 }
             }
 
             // This validates that we don't match the same component multiple times in the query.
             //
             // If we didn't check this we could make aliasing mutable references (UB).
-            let matches = &mut matches[0..matches_count];
             matches.sort_unstable();
             let _matches_layout = TypeLayout::from_inner(&matches)
                 .expect("Must be no duplicate components referenced in query");
+        }
 
-            // Now we can make the required and denied subset layouts.
-            //
-            // These don't need to be de-duplicated or sorted!
-            let required = &mut required[0..required_count];
-            let denied = &mut denied[0..denied_count];
-
-            (required, denied)
-        };
-
-        let mut required_archetypes = self.find_archetypes_with_components(required);
-        let denied_archetypes = self.find_archetypes_with_components(denied);
+        let mut required_archetypes = self.find_archetypes_with_components(&required);
+        let denied_archetypes = self.find_archetypes_with_components(&denied);
         required_archetypes.retain(|v| !denied_archetypes.contains(v));
 
         required_archetypes
