@@ -33,6 +33,7 @@ pub mod query;
 #[cfg(test)]
 mod tests;
 
+use std::alloc::{Allocator, Global};
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 
@@ -359,12 +360,21 @@ impl World {
     ///
     /// This interface ensures all requirements of the unsafe internals are followed.
     pub fn bulk_insert<T: RustEntityInsertionInfo>(&mut self, types: T) -> Vec<EntityHandle> {
+        self.bulk_insert_in(types, Global)
+    }
+
+    /// Allocator aware version of [`World::bulk_insert`]. See that function for more details.
+    pub fn bulk_insert_in<T: RustEntityInsertionInfo, A: Allocator>(
+        &mut self,
+        types: T,
+        alloc: A,
+    ) -> Vec<EntityHandle, A> {
         let count = types.count();
         if count == 0 {
-            return Vec::new();
+            return Vec::new_in(alloc);
         }
 
-        let mut out_handles = Vec::with_capacity(count);
+        let mut out_handles = Vec::with_capacity_in(count, alloc);
         let out_handles_ptr = out_handles.spare_capacity_mut();
         unsafe {
             self.generic_bulk_insert(
