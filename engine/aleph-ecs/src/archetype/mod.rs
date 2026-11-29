@@ -337,7 +337,8 @@ impl Archetype {
 
     /// Clear the archetype of all entities, returning length to 0.
     ///
-    /// Does not free any memory, the capacity of all internal buffers remains unchanged.
+    /// Does not free any memory, the capacity of all internal buffers remains unchanged. Does not
+    /// drop any components stored in the archetype.
     pub fn clear(&mut self) {
         self.len = 0;
         self.entity_handles.clear();
