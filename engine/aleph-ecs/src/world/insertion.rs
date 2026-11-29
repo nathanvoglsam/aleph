@@ -37,7 +37,10 @@ use crate::world::World;
 /// Abstract interface for copying data into an archetype's columns. This is used for bulk insertion
 /// operations.
 ///
-/// This trait expects some type `T` to declare a list of
+/// This trait expects some type `T` to declare a list of component types it will provide data for.
+///
+/// The `types` method declares which component types the insertion info will provide data for. This
+/// set of components will define the 'shape' of the entities being inserted.
 pub trait EntityInsertionInfo {
     /// Returns an iterator that yields the component type of each data column.
     ///

@@ -1085,7 +1085,7 @@ impl World {
         src_archetype_index: usize,
         component: ComponentId,
     ) -> Option<usize> {
-        // First we try the graph, looking if there is an existing edge for adding the given
+        // First we try the graph, looking if there is an existing edge for removing the given
         // component type.
         match self.archetype_del_edges[src_archetype_index]
             .get(&component)
