@@ -79,6 +79,13 @@ pub trait EntityInsertionInfo {
 ///
 /// Implement this trait for [`EntityInsertionInfo`] types where it's impossible to insert garbage
 /// data in for Rust types.
+///
+/// # Safety
+///
+/// Implementations of this trait must guarantee that the data provided for each component type is
+/// valid and correctly typed for the entire range of entities being inserted.
+///
+/// The implementer must not allow arbitrary bytes to be reinterpreted as Rust component types.
 pub unsafe trait RustEntityInsertionInfo: EntityInsertionInfo {
     fn count(&self) -> usize;
 }

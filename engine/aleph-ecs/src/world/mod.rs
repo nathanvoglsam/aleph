@@ -1079,7 +1079,7 @@ impl World {
     /// been formed yet.
     ///
     /// If the archetype doesn't exist yet this will create a new, empty archetype containing all
-    /// components from the source archetype plus the additional component provided by the caller.
+    /// components from the source archetype minus the additional component provided by the caller.
     fn follow_del_component_edge(
         &mut self,
         src_archetype_index: usize,
