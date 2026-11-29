@@ -65,12 +65,12 @@ fn buffer_starts_empty_with_all_constructors() {
 fn add_component_keeps_components_sorted_and_unique() {
     let mut layout = TypeLayoutBuf::new();
 
-    assert!(!layout.add_component_type(id(20)));
-    assert!(!layout.add_component_type(id(5)));
-    assert!(!layout.add_component_type(id(10)));
+    assert!(layout.add_component_type(id(20)));
+    assert!(layout.add_component_type(id(5)));
+    assert!(layout.add_component_type(id(10)));
     assert_components(&layout, &[id(5), id(10), id(20)]);
 
-    assert!(layout.add_component_type(id(10)));
+    assert!(!layout.add_component_type(id(10)));
     assert_components(&layout, &[id(5), id(10), id(20)]);
 }
 

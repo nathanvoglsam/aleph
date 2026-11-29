@@ -122,14 +122,15 @@ impl<A: Allocator> TypeLayoutBuf<A> {
 
     /// Adds the given component ID to the `TypeLayoutBuf`.
     ///
-    /// Returns true if the component is already present in the `TypeLayoutBuf`, and false if it is not.
+    /// Returns true if the component was successfully inserted, and not present in the set before
+    /// being added. Returns false if the component was already present.
     #[inline]
     pub fn add_component_type(&mut self, id: ComponentId) -> bool {
         match self.components.binary_search(&id) {
-            Ok(_) => true,
+            Ok(_) => false,
             Err(index) => {
                 self.components.insert(index, id);
-                false
+                true
             }
         }
     }
