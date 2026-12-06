@@ -34,24 +34,27 @@ use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 /// Only need to look this up once so wrap it in a lazy static
 ///
 #[allow(clippy::identity_op)]
-pub static SYSTEM_INFO: Lazy<System> = Lazy::new(|| {
+pub static SYSTEM_INFO: Lazy<Option<System>> = Lazy::new(|| {
     let refreshes = RefreshKind::nothing()
         .with_cpu(CpuRefreshKind::everything())
         .with_memory(MemoryRefreshKind::nothing().with_ram());
-    System::new_with_specifics(refreshes)
+    System::new_with_specifics(refreshes).ok()
 });
 
 #[cfg(any(target_arch = "aarch64", test))]
-pub(crate) fn cpu_vendor(system: &System) -> &str {
-    cpu_info_or_unknown(
-        system.cpus().first().map(|cpu| cpu.vendor_id()),
-        "Unknown CPU Vendor",
-    )
+pub(crate) fn cpu_vendor(system: Option<&System>) -> &str {
+    let v = system
+        .map(|v| v.cpus().first().map(|cpu| cpu.vendor_id()))
+        .flatten();
+    cpu_info_or_unknown(v, "Unknown CPU Vendor")
 }
 
 #[cfg(any(target_arch = "aarch64", test))]
-pub(crate) fn cpu_brand(system: &System) -> &str {
-    cpu_info_or_unknown(system.cpus().first().map(|cpu| cpu.brand()), "Unknown CPU")
+pub(crate) fn cpu_brand(system: Option<&System>) -> &str {
+    let v = system
+        .map(|v| v.cpus().first().map(|cpu| cpu.brand()))
+        .flatten();
+    cpu_info_or_unknown(v, "Unknown CPU")
 }
 
 #[cfg(any(target_arch = "aarch64", test))]
@@ -69,10 +72,10 @@ mod tests {
 
     #[test]
     fn empty_cpu_list_reports_unknown() {
-        let system = System::new();
+        let system = System::new().unwrap();
         assert!(system.cpus().is_empty());
-        assert_eq!(cpu_vendor(&system), "Unknown CPU Vendor");
-        assert_eq!(cpu_brand(&system), "Unknown CPU");
+        assert_eq!(cpu_vendor(Some(&system)), "Unknown CPU Vendor");
+        assert_eq!(cpu_brand(Some(&system)), "Unknown CPU");
     }
 
     #[test]

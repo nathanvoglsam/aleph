@@ -38,5 +38,9 @@ use once_cell::sync::Lazy;
 pub static SYSTEM_MEMORY: Lazy<Option<NonZeroU64>> = Lazy::new(get_memory);
 
 fn get_memory() -> Option<NonZeroU64> {
-    NonZeroU64::new(super::sys_info::SYSTEM_INFO.total_memory())
+    super::sys_info::SYSTEM_INFO
+        .as_ref()
+        .map(|v| v.total_memory())
+        .map(NonZeroU64::new)
+        .flatten()
 }

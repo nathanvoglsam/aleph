@@ -40,8 +40,9 @@ pub extern crate ctor;
 pub extern crate const_format;
 
 pub extern crate aleph_mimalloc as mimalloc;
+pub extern crate hashbrown;
 
-pub type Root = cfg_select! {
+pub type Root = std::cfg_select! {
     feature = "force-system-alloc" => std::alloc::System,
     _ => mimalloc::MiMalloc,
 };
@@ -60,7 +61,7 @@ pub mod mallocator;
 pub mod offset_allocator;
 pub mod polyfills;
 
-pub use hashbrown::*;
-
-pub type BHashMap<K, V, A = allocator_api2::alloc::Global> = HashMap<K, V, DefaultHashBuilder, A>;
-pub type BHashSet<T, A = allocator_api2::alloc::Global> = HashSet<T, DefaultHashBuilder, A>;
+pub type BHashMap<K, V, A = allocator_api2::alloc::Global> =
+    hashbrown::HashMap<K, V, hashbrown::DefaultHashBuilder, A>;
+pub type BHashSet<T, A = allocator_api2::alloc::Global> =
+    hashbrown::HashSet<T, hashbrown::DefaultHashBuilder, A>;

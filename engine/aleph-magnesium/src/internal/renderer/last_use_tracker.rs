@@ -27,7 +27,7 @@
 // SOFTWARE.
 //
 
-use aleph_alloc::HashMap;
+use aleph_alloc::hashbrown::HashMap;
 use aleph_alloc::instrumentation::system;
 use aleph_identity_hasher::BuildIdentityHasher;
 
