@@ -52,7 +52,7 @@ pub type SystemCell<A> = AtomicCell<Option<Box<BoxedSystem<A>>>>;
 ///
 /// We need to double box the system to make sizeof(Option<Box<BoxedSystem>>) == 8 so atomics can
 /// be used. Otherwise global locks would be used to send the systems and that's bad
-pub type ExclusiveSystemCell<A> = Cell<Option<Box<BoxedExclusiveSystem<A>>>>;
+pub type ExclusiveSystemCell<A> = Cell<Option<BoxedExclusiveSystem<A>>>;
 
 /// Generic wrapper for allowing to schedule different system streams with the same implementations
 pub trait GenericSystemCell<A: ScheduleArgs> {

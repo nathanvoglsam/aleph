@@ -64,7 +64,7 @@ impl<A: ScheduleArgs> SystemBox<SystemCell<A>> {
 impl<A: ScheduleArgs> SystemBox<ExclusiveSystemCell<A>> {
     pub fn new_exclusive<S: System<In = A, Out = ()>>(label: Label, system: S) -> Self {
         Self {
-            system: ExclusiveSystemCell::new(Some(Box::new(Box::new(system)))),
+            system: ExclusiveSystemCell::new(Some(Box::new(system))),
             access: SystemAccessDescriptor::new(label),
             edges: GraphEdges::default(),
         }
