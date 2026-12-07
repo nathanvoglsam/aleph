@@ -32,28 +32,6 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use smallbox::SmallBox;
-use smallbox::space::S1;
-
-/// An enum of window events.
-#[derive(Clone, Debug)]
-pub enum WindowEvent {
-    Shown,
-    Hidden,
-    Exposed,
-    Moved(i32, i32),
-    Resized(i32, i32),
-    SizeChanged(i32, i32),
-    Minimized,
-    Maximized,
-    Restored,
-    Enter,
-    Leave,
-    FocusGained,
-    FocusLost,
-    Close,
-    HitTest,
-}
 
 ///
 /// This interface should be implemented as the interface to an OS window.
@@ -198,26 +176,6 @@ pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + Send + Sync + 'sta
     /// Returns the 'CAMetalLayer' pointer for the window, if one exists.
     ///
     fn metal_layer(&self) -> Option<NonNull<c_void>>;
-
-    ///
-    /// Get read only access to this frame's list of window events.
-    ///
-    /// # Warning
-    ///
-    /// This will probably lock an RwLock so trying to hold on to this between frames will likely
-    /// deadlock the engine.
-    ///
-    fn events<'a>(&'a self) -> SmallBox<dyn IWindowEventsLock + 'a, S1>;
 }
 
 crate::make_interface_identifier!(AWindow, IWindow);
-
-///
-/// This interface is used to provide access to the list of window events for the current frame.
-///
-/// Some implementations may need to lock a mutex or read/write lock to provide access to the list
-/// safely so this interface is passed to wrap the lock guard
-///
-pub trait IWindowEventsLock {
-    fn events(&self) -> &[WindowEvent];
-}

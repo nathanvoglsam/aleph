@@ -47,29 +47,9 @@ pub trait IKeyboard: Any + Send + Sync + 'static {
     /// the engine.
     ///
     fn get_state<'a>(&'a self) -> SmallBox<dyn IKeyboardStateLock + 'a, S1>;
-
-    ///
-    /// Get read only access to this frame's list of mouse events.
-    ///
-    /// # Warning
-    ///
-    /// This will likely lock an RwLock so trying to hold on to this between frames will deadlock
-    /// the engine.
-    ///
-    fn events<'a>(&'a self) -> SmallBox<dyn IKeyboardEventsLock + 'a, S1>;
 }
 
 crate::make_interface_identifier!(AKeyboard, IKeyboard);
-
-///
-/// This interface is used to provide access to the list of keyboard events for the current frame.
-///
-/// Some implementations may need to lock a mutex or read/write lock to provide access to the list
-/// safely so this interface is passed to wrap the lock guard
-///
-pub trait IKeyboardEventsLock {
-    fn events(&self) -> &[KeyboardEvent];
-}
 
 ///
 /// This interface is used to provide access to the list of keyboard events for the current frame.
@@ -674,101 +654,4 @@ pub enum ScanCode {
 impl ScanCode {
     /// The maximum number of supported scancode values
     pub const MAX_VALUES: usize = 512;
-}
-
-#[repr(transparent)]
-#[derive(Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
-pub struct KeyMod(pub u16);
-
-impl KeyMod {
-    pub fn contains(&self, other: KeyMod) -> bool {
-        (self.0 & other.0) == other.0
-    }
-}
-
-impl KeyMod {
-    pub const NONE: Self = Self(0x0000);
-    pub const L_SHIFT: Self = Self(0x0001);
-    pub const R_SHIFT: Self = Self(0x0002);
-    pub const L_CTRL: Self = Self(0x0040);
-    pub const R_CTRL: Self = Self(0x0080);
-    pub const L_ALT: Self = Self(0x0100);
-    pub const R_ALT: Self = Self(0x0200);
-    pub const L_GUI: Self = Self(0x0400);
-    pub const R_GUI: Self = Self(0x0800);
-    pub const NUM: Self = Self(0x1000);
-    pub const CAPS: Self = Self(0x2000);
-    pub const MODE: Self = Self(0x4000);
-    pub const RESERVED: Self = Self(0x8000);
-}
-
-impl std::ops::BitOr for KeyMod {
-    type Output = Self;
-
-    fn bitor(self, rhs: Self) -> Self::Output {
-        Self(self.0 | rhs.0)
-    }
-}
-
-impl std::ops::BitOrAssign for KeyMod {
-    fn bitor_assign(&mut self, rhs: Self) {
-        self.0 |= rhs.0
-    }
-}
-
-impl std::ops::BitAnd for KeyMod {
-    type Output = Self;
-
-    fn bitand(self, rhs: Self) -> Self::Output {
-        Self(self.0 & rhs.0)
-    }
-}
-
-impl std::ops::BitAndAssign for KeyMod {
-    fn bitand_assign(&mut self, rhs: Self) {
-        self.0 &= rhs.0
-    }
-}
-
-impl std::ops::BitXor for KeyMod {
-    type Output = Self;
-
-    fn bitxor(self, rhs: Self) -> Self::Output {
-        Self(self.0 ^ rhs.0)
-    }
-}
-
-impl std::ops::BitXorAssign for KeyMod {
-    fn bitxor_assign(&mut self, rhs: Self) {
-        self.0 ^= rhs.0
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct KeyDownEvent {
-    pub scan_code: ScanCode,
-    pub modifiers: KeyMod,
-    pub repeat: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct KeyUpEvent {
-    pub scan_code: ScanCode,
-    pub modifiers: KeyMod,
-    pub repeat: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct TextInputEvent {
-    pub text: String,
-}
-
-///
-/// A mouse event
-///
-#[derive(Clone, Debug)]
-pub enum KeyboardEvent {
-    KeyDown(KeyDownEvent),
-    KeyUp(KeyUpEvent),
-    TextInput(TextInputEvent),
 }

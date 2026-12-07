@@ -29,9 +29,6 @@
 
 use std::any::Any;
 
-use smallbox::SmallBox;
-use smallbox::space::S1;
-
 ///
 /// This interface represents the API expected of something that gives the engine access to a
 /// device's mouse.
@@ -61,29 +58,9 @@ pub trait IMouse: Any + Send + Sync + 'static {
     /// Makes the cursor invisible
     ///
     fn hide_cursor(&self);
-
-    ///
-    /// Get read only access to this frame's list of mouse events.
-    ///
-    /// # Warning
-    ///
-    /// This will probably lock an RwLock so trying to hold on to this between frames will likely
-    /// deadlock the engine.
-    ///
-    fn events<'a>(&'a self) -> SmallBox<dyn IMouseEventsLock + 'a, S1>;
 }
 
 crate::make_interface_identifier!(AMouse, IMouse);
-
-///
-/// This interface is used to provide access to the list of mouse events for the current frame.
-///
-/// Some implementations may need to lock a mutex or read/write lock to provide access to the list
-/// safely so this interface is passed to wrap the lock guard
-///
-pub trait IMouseEventsLock {
-    fn events(&self) -> &[MouseEvent];
-}
 
 ///
 /// Represents the set of cursors available
@@ -99,82 +76,6 @@ pub enum Cursor {
     SizeNWSE,
     Hand,
     No,
-}
-
-/// A mouse event
-#[derive(Clone, Debug)]
-pub enum MouseEvent {
-    MouseMotion(MouseMotionEvent),
-    MouseButtonDown(MouseButtonDownEvent),
-    MouseButtonUp(MouseButtonUpEvent),
-    MouseWheel(MouseWheelEvent),
-}
-
-///
-/// The different types of
-///
-#[repr(u8)]
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
-pub enum MouseButton {
-    Left,
-    Middle,
-    Right,
-    X1,
-    X2,
-}
-
-///
-/// Mouse wheel direction
-///
-#[repr(u8)]
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
-pub enum MouseWheelDirection {
-    Normal,
-    Flipped,
-}
-
-///
-/// A mouse motion event
-///
-#[derive(Clone, Debug)]
-pub struct MouseMotionEvent {
-    pub mouse_state: MouseState,
-    pub x: f32,
-    pub y: f32,
-    pub x_rel: f32,
-    pub y_rel: f32,
-}
-
-///
-/// A mouse button down event
-///
-#[derive(Clone, Debug)]
-pub struct MouseButtonDownEvent {
-    pub button: MouseButton,
-    pub clicks: u8,
-    pub x: f32,
-    pub y: f32,
-}
-
-///
-/// A mouse button up event
-///
-#[derive(Clone, Debug)]
-pub struct MouseButtonUpEvent {
-    pub button: MouseButton,
-    pub clicks: u8,
-    pub x: f32,
-    pub y: f32,
-}
-
-///
-/// A mouse wheel event
-///
-#[derive(Clone, Debug)]
-pub struct MouseWheelEvent {
-    pub x: f32,
-    pub y: f32,
-    pub direction: MouseWheelDirection,
 }
 
 ///

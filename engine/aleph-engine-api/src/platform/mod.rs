@@ -28,7 +28,7 @@
 //
 
 mod clipboard;
-mod events;
+mod events_ring;
 mod frame_timer;
 mod gamepad;
 mod keyboard;
@@ -37,18 +37,11 @@ mod vfs;
 mod window;
 
 pub use clipboard::*;
-pub use events::{AEvents, Event, IEvents, IEventsLock};
+pub use events_ring::*;
 pub use frame_timer::*;
 pub use gamepad::*;
-pub use keyboard::{
-    AKeyboard, IKeyboard, IKeyboardEventsLock, IKeyboardStateLock, KeyCode, KeyDownEvent, KeyMod,
-    KeyUpEvent, KeyboardEvent, ScanCode, TextInputEvent,
-};
-pub use mouse::{
-    AMouse, Cursor, IMouse, IMouseEventsLock, MouseButton, MouseButtonDownEvent,
-    MouseButtonUpEvent, MouseEvent, MouseMotionEvent, MouseState, MouseWheelDirection,
-    MouseWheelEvent,
-};
+pub use keyboard::{AKeyboard, IKeyboard, IKeyboardStateLock, KeyCode, ScanCode};
+pub use mouse::{AMouse, Cursor, IMouse, MouseState};
 pub use raw_window_handle::*;
 pub use vfs::ARouter;
-pub use window::{AWindow, IWindow, IWindowEventsLock, WindowEvent};
+pub use window::{AWindow, IWindow};

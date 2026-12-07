@@ -34,6 +34,7 @@ pub extern crate aleph_math as math;
 pub extern crate aleph_object_system as object_system;
 pub extern crate aleph_scheduler as scheduler;
 pub extern crate aleph_vfs as vfs;
+pub extern crate sdl3;
 
 pub mod components;
 pub mod platform;
