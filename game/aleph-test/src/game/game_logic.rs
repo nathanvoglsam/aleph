@@ -105,6 +105,7 @@ impl IPlugin for PluginGameLogic {
         let e_frame_timer = frame_timer.clone();
         let mut frame_time_history = FrameTimeHistory::new();
         let mut memory_stats_state = MemoryStats::new();
+        let mut demos = egui_demo_lib::DemoWindows::default();
         schedule.add_exclusive_at_end_system_to_stage(
             CoreStage::Update.into(),
             make_label!("aleph_test::ui"),
@@ -118,6 +119,11 @@ impl IPlugin for PluginGameLogic {
 
                     memory_stats_state.next_frame();
                     memory_stats(&egui_ctx, &mut memory_stats_state);
+
+                    demos.logic(&egui_ctx);
+                    egui_ctx.root_ui(|ui| {
+                        demos.ui(ui);
+                    });
                 }
             },
         );
