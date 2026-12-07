@@ -35,13 +35,15 @@ use aleph_engine::api::ecs::world::World;
 use aleph_engine::api::ecs::world::query::{Read, Write};
 use aleph_engine::api::math::{Rotor3, ToDouble, Vec3};
 use aleph_engine::api::platform::{
-    GamepadAxis, IFrameTimer, IGamepadsAccessor, IKeyboard, IMouse, MouseEvent, ScanCode,
+    EventsRingCursor, GamepadAxis, IEventsRing, IFrameTimer, IGamepadsAccessor, IKeyboard, ScanCode,
 };
+use aleph_engine::api::sdl3::event::Event;
 
 pub struct FreeCamera {
     frame_timer: Arc<dyn IFrameTimer>,
     keyboard: Arc<dyn IKeyboard>,
-    mouse: Arc<dyn IMouse>,
+    events_cursor: EventsRingCursor,
+    events_ring: Arc<dyn IEventsRing>,
     gamepad: Arc<dyn IGamepadsAccessor>,
     l_dir: f32,
     u_dir: f32,
@@ -52,14 +54,15 @@ impl FreeCamera {
     pub fn new(
         frame_timer: Arc<dyn IFrameTimer>,
         keyboard: Arc<dyn IKeyboard>,
-        mouse: Arc<dyn IMouse>,
+        events_ring: Arc<dyn IEventsRing>,
         gamepad: Arc<dyn IGamepadsAccessor>,
         camera: EntityHandle,
     ) -> Self {
         Self {
             frame_timer,
             keyboard,
-            mouse,
+            events_cursor: EventsRingCursor::new(),
+            events_ring,
             gamepad,
             l_dir: 0.0,
             u_dir: 0.0,
@@ -90,12 +93,21 @@ impl FreeCamera {
         drop(keyboard);
 
         // Accumulate mouse motion into camera rotation
-        for event in self.mouse.events().events() {
-            if let MouseEvent::MouseMotion(motion) = event {
-                if motion.mouse_state.right() {
-                    self.l_dir += motion.x_rel * 0.1;
-                    self.u_dir -= motion.y_rel * 0.1;
+        let iterator = self.events_cursor.iter::<_, 512>(self.events_ring.as_ref());
+        for event in iterator {
+            match event {
+                Event::MouseMotion {
+                    mousestate,
+                    xrel,
+                    yrel,
+                    ..
+                } => {
+                    if mousestate.right() {
+                        self.l_dir += xrel * 0.1;
+                        self.u_dir -= yrel * 0.1;
+                    }
                 }
+                _ => {}
             }
         }
 

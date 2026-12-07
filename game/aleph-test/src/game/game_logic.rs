@@ -34,7 +34,7 @@ use aleph_engine::api::label::make_label;
 use aleph_engine::api::make_plugin_description_for_crate;
 use aleph_engine::api::math::{DVec3, Rotor3, Vec3};
 use aleph_engine::api::mg::renderer::Renderer;
-use aleph_engine::api::platform::{AFrameTimer, AGamepads, AKeyboard, AMouse};
+use aleph_engine::api::platform::{AEventsRing, AFrameTimer, AGamepads, AKeyboard};
 use aleph_engine::api::plugin::{
     CoreRefs, IPlugin, IPluginRegistrar, IRegistryAccessor, InitOrder, PluginDescription,
 };
@@ -73,7 +73,7 @@ impl IPlugin for PluginGameLogic {
 
     fn register(&mut self, registrar: &mut dyn IPluginRegistrar) {
         registrar.requires::<AKeyboard>(InitOrder::After);
-        registrar.requires::<AMouse>(InitOrder::After);
+        registrar.requires::<AEventsRing>(InitOrder::After);
         registrar.requires::<AGamepads>(InitOrder::After);
         registrar.requires::<AFrameTimer>(InitOrder::After);
 
@@ -92,7 +92,7 @@ impl IPlugin for PluginGameLogic {
             .map(|v| v.get());
         let frame_timer = registry.get_interface::<AFrameTimer>().unwrap().get();
         let keyboard = registry.get_interface::<AKeyboard>().unwrap().get();
-        let mouse = registry.get_interface::<AMouse>().unwrap().get();
+        let events_ring = registry.get_interface::<AEventsRing>().unwrap().get();
         let gamepads = registry.get_interface::<AGamepads>().unwrap().get();
         let gltf_loader = registry.get_interface::<GltfLoader>().unwrap().clone();
 
@@ -159,16 +159,23 @@ impl IPlugin for PluginGameLogic {
         let mut free_camera = FreeCamera::new(
             frame_timer.clone(),
             keyboard,
-            mouse,
+            events_ring,
             gamepads.get_accessor(),
             camera,
         );
+        schedule.add_exclusive_at_start_system_to_stage(
+            CoreStage::Update.into(),
+            make_label!("aleph_test::free_camera_logic"),
+            move |mut world: ResMut<WorldResource>| {
+                free_camera.tick(&mut world.0);
+            },
+        );
+
         let throbber_logic = ThrobberLogic::new(frame_timer.clone(), throbber);
         schedule.add_system_to_stage(
             CoreStage::Update.into(),
             make_label!("aleph_test::logic"),
             move |mut world: ResMut<WorldResource>| {
-                free_camera.tick(&mut world.0);
                 throbber_logic.tick(&mut world.0);
             },
         );
