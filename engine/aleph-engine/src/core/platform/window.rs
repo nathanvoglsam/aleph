@@ -37,6 +37,7 @@ use api::platform::{
 };
 use parking_lot::{Mutex, RwLock};
 use raw_window_handle::{DisplayHandle, HandleError, WindowHandle};
+use sdl3::video::FullscreenType;
 
 ///
 /// Does what it sends on the tin, holds the most recently collected state of the window. For more
@@ -70,11 +71,14 @@ pub(crate) struct WindowState {
     /// Is the window currently focused
     pub(crate) focused: bool,
 
+    /// Is the content scaling of the window based on the display it is currently on
+    pub(crate) current_content_scale: f32,
+
     /// Is the scaling of the window based on the display it is currently on
     pub(crate) current_display_scale: f32,
 
-    /// Is the content scaling of the window based on the display it is currently on
-    pub(crate) current_content_scale: f32,
+    /// The pixel density of the window's drawable surface
+    pub(crate) current_pixel_density: f32,
 
     /// The window's display handle
     pub(crate) display_handle: RawDisplayHandle,
@@ -138,10 +142,7 @@ impl Window {
         video_ctx: &sdl3::VideoSubsystem,
         title: &str,
     ) -> (Arc<Self>, sdl3::video::Window) {
-        const DEFAULT_WIDTH: u32 = 1280;
-        const DEFAULT_HEIGHT: u32 = 800;
-
-        let mut window = video_ctx.window(title, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        let mut window = video_ctx.window(title, 1280, 720);
         window.resizable();
         window.high_pixel_density();
 
@@ -156,12 +157,6 @@ impl Window {
         }
 
         let mut window = window.build().expect("Failed to create window");
-        let display = window.get_display().expect("Failed to get display");
-
-        let scale = window.display_scale();
-        let content_scale = display.get_content_scale().unwrap_or(1.0);
-
-        let drawable_size = window.size_in_pixels();
 
         let (display_handle, window_handle, metal_layer) = {
             #[cfg(not(any(target_os = "macos", target_os = "ios")))]
@@ -203,18 +198,31 @@ impl Window {
             }
         };
 
+        let content_scale = window
+            .get_display()
+            .ok()
+            .map(|v| v.get_content_scale().ok())
+            .flatten()
+            .unwrap_or(1.0f32);
+        let display_scale = window.display_scale();
+        let pixel_density = window.pixel_density();
+
+        let size = window.size();
+        let drawable_size = window.size_in_pixels();
+
         let window_state = WindowState {
             title: title.to_string(),
-            current_width: DEFAULT_WIDTH,
-            current_height: DEFAULT_HEIGHT,
+            current_width: size.0,
+            current_height: size.1,
             drawable_width: drawable_size.0,
             drawable_height: drawable_size.1,
-            windowed_width: DEFAULT_WIDTH,
-            windowed_height: DEFAULT_HEIGHT,
-            fullscreen: false,
-            focused: false,
-            current_display_scale: scale,
+            windowed_width: size.0,
+            windowed_height: size.1,
+            fullscreen: window.fullscreen_state() == FullscreenType::Off,
+            focused: window.has_input_focus(),
             current_content_scale: content_scale,
+            current_display_scale: display_scale,
+            current_pixel_density: pixel_density,
             display_handle,
             window_handle,
             metal_layer,
@@ -255,8 +263,8 @@ impl Window {
             }
             sdl3::event::WindowEvent::PixelSizeChanged(width, height) => {
                 self.resized.store(true, Ordering::Relaxed);
-                window_state.current_width = *width as u32;
-                window_state.current_height = *height as u32;
+                window_state.drawable_width = *width as u32;
+                window_state.drawable_height = *height as u32;
                 log::trace!("Window pixel size changed: {}x{}", width, height);
             }
             sdl3::event::WindowEvent::DisplayChanged(v) => {
@@ -386,15 +394,6 @@ impl Window {
             window_state.current_height,
         );
     }
-
-    ///
-    /// Internal function for getting new mouse state from SDL2
-    ///
-    pub(crate) fn update_state(window: &mut sdl3::video::Window, window_state: &mut WindowState) {
-        let drawable_size = window.size_in_pixels();
-        window_state.drawable_width = drawable_size.0;
-        window_state.drawable_height = drawable_size.1;
-    }
 }
 
 impl IWindow for Window {
@@ -411,7 +410,7 @@ impl IWindow for Window {
     }
 
     fn width(&self) -> u32 {
-        self.state.read().current_height
+        self.state.read().current_width
     }
 
     fn set_width(&self, width: u32) {
@@ -472,14 +471,19 @@ impl IWindow for Window {
         self.requests.lock().push(WindowRequest::ToggleFullscreen);
     }
 
+    fn current_content_scale(&self) -> f32 {
+        let state = self.state.read();
+        state.current_content_scale
+    }
+
     fn current_display_scale(&self) -> f32 {
         let state = self.state.read();
         state.current_display_scale
     }
 
-    fn current_content_scale(&self) -> f32 {
+    fn current_pixel_density(&self) -> f32 {
         let state = self.state.read();
-        state.current_content_scale
+        state.current_pixel_density
     }
 
     fn metal_layer(&self) -> Option<NonNull<c_void>> {

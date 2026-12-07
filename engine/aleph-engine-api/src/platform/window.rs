@@ -161,16 +161,50 @@ pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + Send + Sync + 'sta
     fn toggle_fullscreen(&self);
 
     ///
-    /// Returns the display scaling factor of the display the window is on.
+    /// Returns the content scale factor of the window.
+    ///
+    /// This value describes the relationship between system coordinate size of the window, and the
+    /// scale at which elements should be rendered to match the scaled size.
+    ///
+    /// Some platforms have the logical and phyiscal size of the window match. Under hi-DPI
+    /// settings, this value indicates how much elements should be scaled by to match the system's
+    /// scaling factor.
+    ///
+    /// This value should not be used to determine rendering resolution directly, as it only
+    /// describes the relationship between system coordinates and the pixels.
+    ///
+    /// This can be used to convert from system coordinates to scaled logical points, and will
+    /// produce a uniform coordinate system between platforms when used correctly.
+    ///
+    fn current_content_scale(&self) -> f32;
+
+    ///
+    /// Returns the display scaling factor of the window.
+    ///
+    /// This is a normalized value that represents the general scaling factor of the window
+    /// irrespective of any per-platform differences between logical and physical sizes.
+    ///
+    /// This value is platform agnostic, and will provide a consistent measure of the display
+    /// scaling factor across different platforms.
+    ///
+    /// This should not be used to convert between system coordinates and pixels. This value only
+    /// represents the window's abstract scaling factor irrespective of coordinate systems.
     ///
     fn current_display_scale(&self) -> f32;
 
     ///
-    /// Returns a scaling factor for mouse input coordinates that will scale the input coordinates
-    /// from the platform's reported numbers into logical 'points' in the possibly scaled coordinate
-    /// system.
+    /// Returns the pixel density of the window's drawable surface.
     ///
-    fn current_content_scale(&self) -> f32;
+    /// This value describes the relationship from system coordinates to physical pixels on the
+    /// window's drawable surface. Input events are reported in the host system's native coordinate
+    /// system. Some systems use pixels, even under high-DPI settings, while some use logical points
+    /// that are scaled according to the pixel density. This value represents the factor between the
+    /// native system coordinates and pixels.
+    ///
+    /// This can be used to convert between system coordinates and physical pixels on the window's
+    /// drawable surface.
+    ///
+    fn current_pixel_density(&self) -> f32;
 
     ///
     /// Returns the 'CAMetalLayer' pointer for the window, if one exists.

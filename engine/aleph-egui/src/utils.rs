@@ -62,7 +62,10 @@ impl InputManager {
         let events = self.poll_events(clipboard, events_cursor, events_ring);
 
         let window_size = window.size();
-        let screen_rect = egui::Vec2::new(window_size.0 as f32, window_size.1 as f32);
+        let screen_rect = egui::Vec2::new(
+            window_size.0 as f32 / self.content_scale,
+            window_size.1 as f32 / self.content_scale,
+        );
         let screen_rect = Some(egui::Rect::from_min_size(Default::default(), screen_rect));
 
         let viewport_info = ViewportInfo {

@@ -468,8 +468,6 @@ impl InputCollector {
         let sdl_window = sdl.window.as_mut().unwrap();
         let sdl_gamepad = sdl.gamepad.as_mut().unwrap();
 
-        let sdl_display = sdl_window.get_display().expect("Failed to get display");
-
         let window = self.providers.window.as_deref().unwrap();
         let mouse = self.providers.mouse.as_deref().unwrap();
         let keyboard = self.providers.keyboard.as_deref().unwrap();
@@ -520,16 +518,22 @@ impl InputCollector {
             }
         }
 
+        let content_scale = sdl_window
+            .get_display()
+            .ok()
+            .map(|v| v.get_content_scale().ok())
+            .flatten()
+            .unwrap_or(1.0f32);
+
+        window_state.current_content_scale = content_scale;
         window_state.current_display_scale = sdl_window.display_scale();
-        window_state.current_content_scale = sdl_display.get_content_scale().unwrap_or(1.0);
+        window_state.current_pixel_density = sdl_window.pixel_density();
 
         // Update the mouse's state from the fresh sequence of events
         mouse.update_state(&event_pump);
 
         // Publish the active controller's state now that we've flushed the event pump
         gamepads.publish_active_state(&gamepads_map, &gamepad_events);
-
-        Window::update_state(sdl_window, &mut window_state);
 
         drop(window_state);
         drop(keyboard_state);
