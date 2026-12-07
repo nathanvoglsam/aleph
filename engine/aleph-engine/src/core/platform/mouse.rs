@@ -31,13 +31,8 @@ use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-use api::platform::{
-    Cursor, Event, IMouse, IMouseEventsLock, MouseButton, MouseButtonDownEvent, MouseButtonUpEvent,
-    MouseEvent, MouseMotionEvent, MouseState, MouseWheelDirection, MouseWheelEvent,
-};
-use parking_lot::{Mutex, RwLock, RwLockReadGuard};
-use smallbox::space::S1;
-use smallbox::{SmallBox, smallbox};
+use api::platform::{Cursor, IMouse, MouseState};
+use parking_lot::{Mutex, RwLock};
 
 ///
 /// Internal enum for representing a mouse request
@@ -56,9 +51,6 @@ pub struct Mouse {
     /// The current state of the keyboard, as recorded at the beginning of a frame
     pub(crate) state: RwLock<MouseState>,
 
-    /// The event list for the current frame
-    pub(crate) events: RwLock<Vec<MouseEvent>>,
-
     /// The request queue that will be flushed and handled at the beginning of the frame after a
     /// request is made
     pub(crate) requests: Mutex<Vec<MouseRequest>>,
@@ -71,7 +63,6 @@ impl Mouse {
                 pos: (0.0, 0.0),
                 buttons: 0,
             }),
-            events: RwLock::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
         };
         Arc::new(out)
@@ -113,105 +104,6 @@ impl Mouse {
     }
 
     ///
-    /// Internal function for handling the events produced by the OS
-    ///
-    pub(crate) fn process_mouse_event(
-        &self,
-        mouse_events: &mut Vec<MouseEvent>,
-        all_events: &mut Vec<Event>,
-        event: sdl3::event::Event,
-    ) {
-        match event {
-            sdl3::event::Event::MouseMotion {
-                mousestate,
-                x,
-                y,
-                xrel,
-                yrel,
-                ..
-            } => {
-                let event = MouseMotionEvent {
-                    mouse_state: MouseState {
-                        pos: (mousestate.x() as f32, mousestate.y() as f32),
-                        buttons: mousestate.to_sdl_state(),
-                    },
-                    x: x as f32,
-                    y: y as f32,
-                    x_rel: xrel as f32,
-                    y_rel: yrel as f32,
-                };
-                let event = MouseEvent::MouseMotion(event);
-                mouse_events.push(event.clone());
-                all_events.push(Event::MouseEvent(event));
-            }
-            sdl3::event::Event::MouseButtonDown {
-                mouse_btn,
-                clicks,
-                x,
-                y,
-                ..
-            } => {
-                let button = match mouse_btn {
-                    sdl3::mouse::MouseButton::Unknown => return,
-                    sdl3::mouse::MouseButton::Left => MouseButton::Left,
-                    sdl3::mouse::MouseButton::Middle => MouseButton::Middle,
-                    sdl3::mouse::MouseButton::Right => MouseButton::Right,
-                    sdl3::mouse::MouseButton::X1 => MouseButton::X1,
-                    sdl3::mouse::MouseButton::X2 => MouseButton::X2,
-                };
-                let event = MouseButtonDownEvent {
-                    button,
-                    clicks,
-                    x: x as f32,
-                    y: y as f32,
-                };
-                let event = MouseEvent::MouseButtonDown(event);
-                mouse_events.push(event.clone());
-                all_events.push(Event::MouseEvent(event));
-            }
-            sdl3::event::Event::MouseButtonUp {
-                mouse_btn,
-                clicks,
-                x,
-                y,
-                ..
-            } => {
-                let button = match mouse_btn {
-                    sdl3::mouse::MouseButton::Unknown => return,
-                    sdl3::mouse::MouseButton::Left => MouseButton::Left,
-                    sdl3::mouse::MouseButton::Middle => MouseButton::Middle,
-                    sdl3::mouse::MouseButton::Right => MouseButton::Right,
-                    sdl3::mouse::MouseButton::X1 => MouseButton::X1,
-                    sdl3::mouse::MouseButton::X2 => MouseButton::X2,
-                };
-                let event = MouseButtonUpEvent {
-                    button,
-                    clicks,
-                    x: x as f32,
-                    y: y as f32,
-                };
-                let event = MouseEvent::MouseButtonUp(event);
-                mouse_events.push(event.clone());
-                all_events.push(Event::MouseEvent(event));
-            }
-            sdl3::event::Event::MouseWheel {
-                x, y, direction, ..
-            } => {
-                let direction = match direction {
-                    sdl3::mouse::MouseWheelDirection::Normal => MouseWheelDirection::Normal,
-                    sdl3::mouse::MouseWheelDirection::Flipped => MouseWheelDirection::Flipped,
-                    sdl3::mouse::MouseWheelDirection::Unknown(_) => return,
-                };
-                let event = MouseWheelEvent { x, y, direction };
-                let event = MouseEvent::MouseWheel(event);
-                mouse_events.push(event.clone());
-                all_events.push(Event::MouseEvent(event));
-            }
-            _ => {}
-        }
-    }
-
-    ///
     /// Internal function for getting new mouse state from SDL2
     ///
     pub(crate) fn update_state(&self, event_pump: &sdl3::EventPump) {
@@ -244,20 +136,5 @@ impl IMouse for Mouse {
 
     fn hide_cursor(&self) {
         self.requests.lock().push(MouseRequest::HideCursor);
-    }
-
-    fn events<'a>(&'a self) -> SmallBox<dyn IMouseEventsLock + 'a, S1> {
-        smallbox!(MouseEventsLock(self.events.read()))
-    }
-}
-
-///
-/// Wrapper around RwLockReadGuard and implementation of `IKeyboardEventsLock`
-///
-pub struct MouseEventsLock<'a>(RwLockReadGuard<'a, Vec<MouseEvent>>);
-
-impl<'a> IMouseEventsLock for MouseEventsLock<'a> {
-    fn events(&self) -> &[MouseEvent] {
-        self.0.as_slice()
     }
 }

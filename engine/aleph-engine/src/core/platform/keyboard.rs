@@ -30,10 +30,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use api::platform::{
-    Event, IKeyboard, IKeyboardEventsLock, IKeyboardStateLock, KeyCode, KeyDownEvent, KeyMod,
-    KeyUpEvent, KeyboardEvent, ScanCode, TextInputEvent,
-};
+use api::platform::{IKeyboard, IKeyboardStateLock, KeyCode, ScanCode};
 use parking_lot::{RwLock, RwLockReadGuard};
 use smallbox::space::S1;
 use smallbox::{SmallBox, smallbox};
@@ -59,18 +56,11 @@ pub(crate) struct KeyboardState {
 pub struct Keyboard {
     /// The current state of the keyboard, as recorded at the beginning of a frame
     pub(crate) state: RwLock<KeyboardState>,
-
-    /// The event list for the current frame
-    pub(crate) events: RwLock<Vec<KeyboardEvent>>,
 }
 
 impl IKeyboard for Keyboard {
     fn get_state<'a>(&'a self) -> SmallBox<dyn IKeyboardStateLock + 'a, S1> {
         smallbox!(KeyboardStateLock(self.state.read()))
-    }
-
-    fn events<'a>(&'a self) -> SmallBox<dyn IKeyboardEventsLock + 'a, S1> {
-        smallbox!(KeyboardEventsLock(self.events.read()))
     }
 }
 
@@ -88,7 +78,6 @@ impl Keyboard {
 
         let out = Self {
             state: RwLock::new(keyboard_state),
-            events: RwLock::new(Vec::new()),
         };
         Arc::new(out)
     }
@@ -98,63 +87,18 @@ impl Keyboard {
     ///
     pub(crate) fn process_keyboard_event(
         &self,
-        keyboard_events: &mut Vec<KeyboardEvent>,
         keyboard_state: &mut KeyboardState,
-        all_events: &mut Vec<Event>,
         event: sdl3::event::Event,
     ) {
         match event {
-            sdl3::event::Event::KeyDown {
-                scancode,
-                keymod,
-                repeat,
-                ..
-            } => {
-                let event = KeyDownEvent {
-                    scan_code: translate_scan_code(scancode.unwrap()),
-                    modifiers: translate_key_mod(keymod),
-                    repeat,
-                };
-                keyboard_state.keys[event.scan_code as usize] = true;
-                let event = KeyboardEvent::KeyDown(event);
-                keyboard_events.push(event.clone());
-                all_events.push(Event::KeyboardEvent(event));
+            sdl3::event::Event::KeyDown { scancode, .. } => {
+                keyboard_state.keys[translate_scan_code(scancode.unwrap()) as usize] = true;
             }
-            sdl3::event::Event::KeyUp {
-                scancode,
-                keymod,
-                repeat,
-                ..
-            } => {
-                let event = KeyUpEvent {
-                    scan_code: translate_scan_code(scancode.unwrap()),
-                    modifiers: translate_key_mod(keymod),
-                    repeat,
-                };
-                keyboard_state.keys[event.scan_code as usize] = false;
-                let event = KeyboardEvent::KeyUp(event);
-                keyboard_events.push(event.clone());
-                all_events.push(Event::KeyboardEvent(event));
-            }
-            sdl3::event::Event::TextInput { text, .. } => {
-                let event = TextInputEvent { text };
-                let event = KeyboardEvent::TextInput(event);
-                keyboard_events.push(event.clone());
-                all_events.push(Event::KeyboardEvent(event));
+            sdl3::event::Event::KeyUp { scancode, .. } => {
+                keyboard_state.keys[translate_scan_code(scancode.unwrap()) as usize] = false;
             }
             _ => {}
         }
-    }
-}
-
-///
-/// Wrapper around RwLockReadGuard and implementation of `IKeyboardEventsLock`
-///
-pub struct KeyboardEventsLock<'a>(RwLockReadGuard<'a, Vec<KeyboardEvent>>);
-
-impl<'a> IKeyboardEventsLock for KeyboardEventsLock<'a> {
-    fn events(&self) -> &[KeyboardEvent] {
-        self.0.as_slice()
     }
 }
 
@@ -436,8 +380,4 @@ const fn translate_scan_code(scan_code: sdl3::keyboard::Scancode) -> ScanCode {
         Scancode::Reserved => ScanCode::Reserved,
         Scancode::Count => ScanCode::Count,
     }
-}
-
-const fn translate_key_mod(keymod: sdl3::keyboard::Mod) -> KeyMod {
-    KeyMod(keymod.bits())
 }

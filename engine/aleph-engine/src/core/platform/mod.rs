@@ -28,7 +28,7 @@
 //
 
 mod clipboard;
-mod events;
+mod events_ring;
 mod frame_timer;
 mod gamepad;
 mod keyboard;
@@ -36,9 +36,9 @@ mod mouse;
 mod sdl_alloc_wrapper;
 mod window;
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ops::Deref;
+use std::ops::DerefMut;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -49,8 +49,8 @@ use aleph_vfs::directory_layer::DirectoryLayer;
 use aleph_vfs::{LayerDesc, Router};
 use api::label::make_label;
 use api::platform::{
-    AClipboard, AEvents, AFrameTimer, AGamepads, AKeyboard, AMouse, ARouter, AWindow, Cursor,
-    Event, KeyboardEvent, MouseEvent, WindowEvent,
+    AClipboard, AEventsRing, AFrameTimer, AGamepads, AKeyboard, AMouse, ARouter, AWindow, Cursor,
+    EventsRingCursor,
 };
 use api::plugin::{
     IPlugin, IPluginRegistrar, IQuitHandle, IRegistryAccessor, PluginDescription, Provides,
@@ -58,19 +58,16 @@ use api::plugin::{
 use api::schedule::CoreStage;
 use camino::Utf8PathBuf;
 pub use clipboard::Clipboard;
-pub use events::Events;
 pub use frame_timer::FrameTimer;
 pub use gamepad::Gamepads;
 pub use keyboard::Keyboard;
 pub use mouse::Mouse;
-use parking_lot::RwLockWriteGuard;
 pub use sdl_alloc_wrapper::set_memory_functions;
 use sdl3::mouse::SystemCursor;
 pub use window::Window;
 
 use crate::core::alloc::EngineRoot;
-use crate::core::platform::keyboard::KeyboardState;
-use crate::core::platform::window::WindowState;
+use crate::core::platform::events_ring::SharedEventsRing;
 
 #[derive(Clone)]
 pub(crate) struct Objects {
@@ -79,13 +76,13 @@ pub(crate) struct Objects {
     pub(crate) mouse: Option<Arc<Mouse>>,
     pub(crate) keyboard: Option<Arc<Keyboard>>,
     pub(crate) gamepads: Option<Arc<Gamepads>>,
-    pub(crate) events: Option<Arc<Events>>,
     pub(crate) clipboard: Option<Arc<Clipboard>>,
 }
 
 pub(crate) struct CorePlatform {
-    sdl: Rc<Cell<Option<SdlObjects>>>,
+    sdl: Rc<RefCell<SdlObjects>>,
     vfs: Option<Arc<Router>>,
+    events_ring: Arc<SharedEventsRing>,
 }
 
 impl CorePlatform {
@@ -101,8 +98,9 @@ impl CorePlatform {
             gamepad: None,
         };
         Self {
-            sdl: Rc::new(Cell::new(Some(sdl))),
+            sdl: Rc::new(RefCell::new(sdl)),
             vfs: None,
+            events_ring: Arc::new(SharedEventsRing::new(8192)),
         }
     }
 }
@@ -124,9 +122,9 @@ impl IPlugin for CorePlatform {
         registrar.provides::<AMouse>(Provides::Always);
         registrar.provides::<AKeyboard>(Provides::Always);
         registrar.provides::<AGamepads>(Provides::Always);
-        registrar.provides::<AEvents>(Provides::Always);
         registrar.provides::<AClipboard>(Provides::Always);
         registrar.provides::<ARouter>(Provides::Always);
+        registrar.provides::<AEventsRing>(Provides::Always);
     }
 
     fn on_init(&mut self, registry: &mut dyn IRegistryAccessor) {
@@ -183,7 +181,6 @@ impl IPlugin for CorePlatform {
         let (window, sdl_window) = Window::new(&sdl_video, "test");
         let keyboard = Keyboard::new();
         let gamepads = Gamepads::new();
-        let events = Events::new();
         let clipboard = unsafe {
             // Safety: We always call this on the main thread currently.
             //         However, we don't guarantee it based on the interface. Might want to fix?
@@ -191,7 +188,7 @@ impl IPlugin for CorePlatform {
         };
 
         // Update our SDL3 handle storages with the created handles
-        let mut sdl_o = self.sdl.take().unwrap();
+        let mut sdl_o = self.sdl.borrow_mut();
         sdl_o._ctx = Some(sdl);
         sdl_o.video = Some(sdl_video);
         sdl_o._event = Some(sdl_event);
@@ -200,7 +197,7 @@ impl IPlugin for CorePlatform {
         sdl_o.window = Some(sdl_window);
         sdl_o.joystick = Some(sdl_joystick);
         sdl_o.gamepad = Some(sdl_gamepad);
-        self.sdl.set(Some(sdl_o));
+        drop(sdl_o);
 
         let io_queue = IoQueue::new(TopLevelHandleCache::new(2));
 
@@ -233,13 +230,16 @@ impl IPlugin for CorePlatform {
             mouse: Some(mouse),
             keyboard: Some(keyboard),
             gamepads: Some(gamepads),
-            events: Some(events),
             clipboard: Some(clipboard),
         };
 
-        let send_objects = objects.clone();
-        let send_sdl = self.sdl.clone();
-        let send_quit_handle = registry.quit_handle();
+        let mut input_handler = InputCollector {
+            cursor: Default::default(),
+            events_ring: self.events_ring.clone(),
+            sdl: self.sdl.clone(),
+            providers: objects.clone(),
+            quit_handle: registry.quit_handle(),
+        };
         registry
             .core()
             .schedule
@@ -247,18 +247,10 @@ impl IPlugin for CorePlatform {
                 CoreStage::InputCollection.into(),
                 make_label!("platform_sdl3::input_collection"),
                 move || {
-                    let objects = &send_objects;
-                    let sdl_cell = send_sdl.deref();
-                    let quit_handle = send_quit_handle.deref();
-
-                    let mut sdl = sdl_cell.take().unwrap();
-                    {
-                        Self::frame_timer(objects).unwrap().update();
-
-                        Self::handle_requests(&cursors, &mut sdl, objects);
-                        Self::handle_events(&mut sdl, objects, quit_handle);
-                    }
-                    sdl_cell.set(Some(sdl));
+                    input_handler.frame_timer();
+                    input_handler.handle_requests(&cursors);
+                    input_handler.poll_events();
+                    input_handler.handle_events();
                 },
             );
 
@@ -277,188 +269,18 @@ impl IPlugin for CorePlatform {
         objects.gamepads.inspect(|v| {
             registry.provide(AGamepads(v.clone()));
         });
-        objects.events.inspect(|v| {
-            registry.provide(AEvents(v.clone()));
-        });
         objects.clipboard.inspect(|v| {
             registry.provide(AClipboard(v.clone()));
         });
         self.vfs
             .as_ref()
             .inspect(|&v| registry.provide(ARouter(v.clone())));
+        registry.provide(AEventsRing(self.events_ring.clone()));
     }
 
     fn on_shutdown(&mut self) {
-        let mut sdl = self.sdl.take().unwrap();
+        let mut sdl = self.sdl.borrow_mut();
         sdl.on_shutdown();
-    }
-}
-
-impl CorePlatform {
-    fn handle_requests(
-        cursors: &HashMap<Cursor, sdl3::mouse::Cursor>,
-        sdl: &mut SdlObjects,
-        provider: &Objects,
-    ) {
-        let mut window = sdl.window.take().unwrap();
-        let mouse_utils = sdl.mouse_util.take().unwrap();
-        let mut window_state = Self::window_state(provider).unwrap();
-
-        Self::mouse(provider)
-            .unwrap()
-            .process_mouse_requests(&window, &mouse_utils, cursors);
-        Self::window(provider)
-            .unwrap()
-            .process_window_requests(&mut window, &mut window_state);
-
-        drop(window_state);
-        sdl.mouse_util = Some(mouse_utils);
-        sdl.window = Some(window);
-    }
-
-    fn handle_events(sdl: &mut SdlObjects, provider: &Objects, quit_handle: &dyn IQuitHandle) {
-        use sdl3::event::Event as SdlEvent;
-
-        let mut event_pump = sdl.event_pump.take().unwrap();
-        let mut sdl_window = sdl.window.take().unwrap();
-        let sdl_gamepad = sdl.gamepad.take().unwrap();
-
-        let sdl_display = sdl_window.get_display().expect("Failed to get display");
-
-        let window = Self::window(provider).unwrap();
-        let mouse = Self::mouse(provider).unwrap();
-        let keyboard = Self::keyboard(provider).unwrap();
-        let gamepads = Self::gamepads(provider).unwrap();
-
-        let mut window_state = Self::window_state(provider).unwrap();
-        let mut window_events = Self::window_events(provider).unwrap();
-        let mut keyboard_state = Self::keyboard_state(provider).unwrap();
-        let mut keyboard_events = Self::keyboard_events(provider).unwrap();
-        let mut mouse_events = Self::mouse_events(provider).unwrap();
-        let mut all_events = Self::all_events(provider).unwrap();
-
-        let mut gamepads_map = gamepads.gamepads.borrow_mut();
-        let mut gamepad_events = Vec::new();
-
-        // Clear the events buffers of last frames events
-        window_events.clear();
-        mouse_events.clear();
-        keyboard_events.clear();
-        all_events.clear();
-
-        // Clear the event pump and delegate the events to their event handlers
-        for event in event_pump.poll_iter() {
-            match event {
-                SdlEvent::Quit { .. } => {
-                    log::info!("Quit Event Received");
-                    quit_handle.quit();
-                }
-                SdlEvent::Window { win_event, .. } => {
-                    window.process_window_event(
-                        &mut window_state,
-                        &mut window_events,
-                        &mut all_events,
-                        win_event,
-                    );
-                }
-                event @ SdlEvent::MouseButtonDown { .. }
-                | event @ SdlEvent::MouseButtonUp { .. }
-                | event @ SdlEvent::MouseMotion { .. }
-                | event @ SdlEvent::MouseWheel { .. } => {
-                    mouse.process_mouse_event(&mut mouse_events, &mut all_events, event);
-                }
-                event @ SdlEvent::KeyDown { .. }
-                | event @ SdlEvent::KeyUp { .. }
-                | event @ SdlEvent::TextInput { .. } => {
-                    keyboard.process_keyboard_event(
-                        &mut keyboard_events,
-                        &mut keyboard_state,
-                        &mut all_events,
-                        event,
-                    );
-                }
-                event @ SdlEvent::GamepadAdded { .. }
-                | event @ SdlEvent::GamepadRemoved { .. }
-                | event @ SdlEvent::GamepadRemapped { .. }
-                | event @ SdlEvent::GamepadAxisMotion { .. }
-                | event @ SdlEvent::GamepadButtonDown { .. }
-                | event @ SdlEvent::GamepadButtonUp { .. } => {
-                    gamepads.process_gamepad_event(&mut gamepads_map, &sdl_gamepad, &event);
-                    gamepad_events.push(event);
-                }
-                _ => {}
-            }
-        }
-
-        window_state.current_display_scale = sdl_window.display_scale();
-        window_state.current_content_scale = sdl_display.get_content_scale().unwrap_or(1.0);
-
-        // Update the mouse's state from the fresh sequence of events
-        mouse.update_state(&event_pump);
-
-        // Publish the active controller's state now that we've flushed the event pump
-        gamepads.publish_active_state(&gamepads_map, &gamepad_events);
-
-        Window::update_state(&mut sdl_window, &mut window_state);
-
-        drop(window_state);
-        drop(window_events);
-        drop(keyboard_state);
-        drop(keyboard_events);
-        drop(mouse_events);
-        drop(all_events);
-
-        drop(gamepads_map);
-
-        sdl.event_pump = Some(event_pump);
-        sdl.window = Some(sdl_window);
-        sdl.gamepad = Some(sdl_gamepad);
-    }
-}
-
-impl CorePlatform {
-    fn window_state(provider: &Objects) -> Option<RwLockWriteGuard<'_, WindowState>> {
-        provider.window.as_ref().map(|v| v.state.write())
-    }
-
-    fn window_events(provider: &Objects) -> Option<RwLockWriteGuard<'_, Vec<WindowEvent>>> {
-        provider.window.as_ref().map(|v| v.events.write())
-    }
-
-    fn keyboard_state(provider: &Objects) -> Option<RwLockWriteGuard<'_, KeyboardState>> {
-        provider.keyboard.as_ref().map(|v| v.state.write())
-    }
-
-    fn keyboard_events(provider: &Objects) -> Option<RwLockWriteGuard<'_, Vec<KeyboardEvent>>> {
-        provider.keyboard.as_ref().map(|v| v.events.write())
-    }
-
-    fn mouse_events(provider: &Objects) -> Option<RwLockWriteGuard<'_, Vec<MouseEvent>>> {
-        provider.mouse.as_ref().map(|v| v.events.write())
-    }
-
-    fn all_events(provider: &Objects) -> Option<RwLockWriteGuard<'_, Vec<Event>>> {
-        provider.events.as_ref().map(|v| v.deref().0.write())
-    }
-
-    fn mouse(provider: &Objects) -> Option<&Mouse> {
-        provider.mouse.as_deref()
-    }
-
-    fn window(provider: &Objects) -> Option<&Window> {
-        provider.window.as_deref()
-    }
-
-    fn keyboard(provider: &Objects) -> Option<&Keyboard> {
-        provider.keyboard.as_deref()
-    }
-
-    fn gamepads(provider: &Objects) -> Option<&Gamepads> {
-        provider.gamepads.as_deref()
-    }
-
-    fn frame_timer(provider: &Objects) -> Option<&FrameTimer> {
-        provider.frame_timer.as_deref()
     }
 }
 
@@ -584,3 +406,133 @@ pub struct Sdl;
 aleph_alloc::new_alloc_category!(Sdl, "01993166-455d-7e71-9a81-022a9b388514");
 
 pub type SdlRoot = Instrumented<Sdl>;
+
+struct InputCollector {
+    cursor: EventsRingCursor,
+    events_ring: Arc<SharedEventsRing>,
+    sdl: Rc<RefCell<SdlObjects>>,
+    providers: Objects,
+    quit_handle: Arc<dyn IQuitHandle>,
+}
+
+impl InputCollector {
+    fn frame_timer(&mut self) {
+        self.providers.frame_timer.as_deref().unwrap().update();
+    }
+
+    fn handle_requests(&mut self, cursors: &HashMap<Cursor, sdl3::mouse::Cursor>) {
+        let mut sdl = self.sdl.borrow_mut();
+
+        let mut window = sdl.window.take().unwrap();
+        let mouse_utils = sdl.mouse_util.take().unwrap();
+        let mut window_state = self
+            .providers
+            .window
+            .as_ref()
+            .map(|v| v.state.write())
+            .unwrap();
+
+        self.providers
+            .mouse
+            .as_deref()
+            .unwrap()
+            .process_mouse_requests(&window, &mouse_utils, cursors);
+        self.providers
+            .window
+            .as_deref()
+            .unwrap()
+            .process_window_requests(&mut window, &mut window_state);
+
+        drop(window_state);
+        sdl.mouse_util = Some(mouse_utils);
+        sdl.window = Some(window);
+    }
+
+    fn poll_events(&mut self) {
+        let mut sdl = self.sdl.borrow_mut();
+        let event_pump = sdl.event_pump.as_mut().unwrap();
+
+        // Flush all incoming events into the events ring
+        for event in event_pump.poll_iter() {
+            self.events_ring.push_back(event);
+        }
+    }
+
+    fn handle_events(&mut self) {
+        use sdl3::event::Event as SdlEvent;
+
+        let mut sdl_handle = self.sdl.borrow_mut();
+        let sdl = sdl_handle.deref_mut();
+
+        let event_pump = sdl.event_pump.as_mut().unwrap();
+        let sdl_window = sdl.window.as_mut().unwrap();
+        let sdl_gamepad = sdl.gamepad.as_mut().unwrap();
+
+        let sdl_display = sdl_window.get_display().expect("Failed to get display");
+
+        let window = self.providers.window.as_deref().unwrap();
+        let mouse = self.providers.mouse.as_deref().unwrap();
+        let keyboard = self.providers.keyboard.as_deref().unwrap();
+        let gamepads = self.providers.gamepads.as_deref().unwrap();
+
+        let mut window_state = self
+            .providers
+            .window
+            .as_ref()
+            .map(|v| v.state.write())
+            .unwrap();
+        let mut keyboard_state = self
+            .providers
+            .keyboard
+            .as_ref()
+            .map(|v| v.state.write())
+            .unwrap();
+
+        let mut gamepads_map = gamepads.gamepads.borrow_mut();
+        let mut gamepad_events = Vec::new();
+
+        // Clear the event pump and delegate the events to their event handlers
+        let iterator = self.cursor.iter::<_, 512>(self.events_ring.as_ref());
+        for event in iterator {
+            match event {
+                SdlEvent::Quit { .. } => {
+                    log::info!("Quit Event Received");
+                    self.quit_handle.quit();
+                }
+                SdlEvent::Window { win_event, .. } => {
+                    window.process_window_event(&mut window_state, win_event);
+                }
+                event @ SdlEvent::KeyDown { .. }
+                | event @ SdlEvent::KeyUp { .. }
+                | event @ SdlEvent::TextInput { .. } => {
+                    keyboard.process_keyboard_event(&mut keyboard_state, event);
+                }
+                event @ SdlEvent::GamepadAdded { .. }
+                | event @ SdlEvent::GamepadRemoved { .. }
+                | event @ SdlEvent::GamepadRemapped { .. }
+                | event @ SdlEvent::GamepadAxisMotion { .. }
+                | event @ SdlEvent::GamepadButtonDown { .. }
+                | event @ SdlEvent::GamepadButtonUp { .. } => {
+                    gamepads.process_gamepad_event(&mut gamepads_map, &sdl_gamepad, &event);
+                    gamepad_events.push(event);
+                }
+                _ => {}
+            }
+        }
+
+        window_state.current_display_scale = sdl_window.display_scale();
+        window_state.current_content_scale = sdl_display.get_content_scale().unwrap_or(1.0);
+
+        // Update the mouse's state from the fresh sequence of events
+        mouse.update_state(&event_pump);
+
+        // Publish the active controller's state now that we've flushed the event pump
+        gamepads.publish_active_state(&gamepads_map, &gamepad_events);
+
+        Window::update_state(sdl_window, &mut window_state);
+
+        drop(window_state);
+        drop(keyboard_state);
+        drop(gamepads_map);
+    }
+}

@@ -33,13 +33,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use api::platform::{
-    Event, HasDisplayHandle, HasWindowHandle, IWindow, IWindowEventsLock, RawDisplayHandle,
-    RawWindowHandle, WindowEvent,
+    HasDisplayHandle, HasWindowHandle, IWindow, RawDisplayHandle, RawWindowHandle,
 };
-use parking_lot::{Mutex, RwLock, RwLockReadGuard};
+use parking_lot::{Mutex, RwLock};
 use raw_window_handle::{DisplayHandle, HandleError, WindowHandle};
-use smallbox::space::S1;
-use smallbox::{SmallBox, smallbox};
 
 ///
 /// Does what it sends on the tin, holds the most recently collected state of the window. For more
@@ -124,9 +121,6 @@ pub(crate) enum WindowRequest {
 pub struct Window {
     /// The window state, as recorded at the beginning of a frame
     pub(crate) state: RwLock<WindowState>,
-
-    /// The event list for the current frame
-    pub(crate) events: RwLock<Vec<WindowEvent>>,
 
     /// The request queue that will be flushed and handled at the beginning of the frame after a
     /// request is made
@@ -228,7 +222,6 @@ impl Window {
 
         let out = Self {
             state: RwLock::new(window_state),
-            events: RwLock::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
             resized: AtomicBool::new(false),
         };
@@ -245,8 +238,6 @@ impl Window {
     pub(crate) fn process_window_event(
         &self,
         window_state: &mut WindowState,
-        window_events: &mut Vec<WindowEvent>,
-        all_events: &mut Vec<Event>,
         event: sdl3::event::WindowEvent,
     ) {
         match &event {
@@ -288,30 +279,6 @@ impl Window {
                 log::trace!("Got window event 'None'");
             }
         }
-
-        let converted_event = match event {
-            sdl3::event::WindowEvent::Shown => WindowEvent::Shown,
-            sdl3::event::WindowEvent::Hidden => WindowEvent::Hidden,
-            sdl3::event::WindowEvent::Exposed => WindowEvent::Exposed,
-            sdl3::event::WindowEvent::Moved(x, y) => WindowEvent::Moved(x, y),
-            sdl3::event::WindowEvent::Resized(x, y) => WindowEvent::Resized(x, y),
-            sdl3::event::WindowEvent::PixelSizeChanged(x, y) => WindowEvent::SizeChanged(x, y),
-            sdl3::event::WindowEvent::Minimized => WindowEvent::Minimized,
-            sdl3::event::WindowEvent::Maximized => WindowEvent::Maximized,
-            sdl3::event::WindowEvent::Restored => WindowEvent::Restored,
-            sdl3::event::WindowEvent::MouseEnter => WindowEvent::Enter,
-            sdl3::event::WindowEvent::MouseLeave => WindowEvent::Leave,
-            sdl3::event::WindowEvent::FocusGained => WindowEvent::FocusGained,
-            sdl3::event::WindowEvent::FocusLost => WindowEvent::FocusLost,
-            sdl3::event::WindowEvent::CloseRequested => WindowEvent::Close,
-            sdl3::event::WindowEvent::HitTest(_, _) => WindowEvent::HitTest,
-            sdl3::event::WindowEvent::None => return,
-            sdl3::event::WindowEvent::ICCProfChanged => return,
-            sdl3::event::WindowEvent::DisplayChanged(_) => return,
-            sdl3::event::WindowEvent::Occluded => return,
-        };
-        window_events.push(converted_event.clone());
-        all_events.push(Event::WindowEvent(converted_event));
     }
 
     ///
@@ -519,10 +486,6 @@ impl IWindow for Window {
         let state = self.state.read();
         state.metal_layer
     }
-
-    fn events<'a>(&'a self) -> SmallBox<dyn IWindowEventsLock + 'a, S1> {
-        smallbox!(WindowEventsLock(self.events.read()))
-    }
 }
 
 impl HasDisplayHandle for Window {
@@ -558,16 +521,5 @@ impl Drop for Window {
                 }
             }
         }
-    }
-}
-
-///
-/// Wrapper around RwLockReadGuard and implementation of `IWindowEventsLock`
-///
-pub struct WindowEventsLock<'a>(RwLockReadGuard<'a, Vec<WindowEvent>>);
-
-impl<'a> IWindowEventsLock for WindowEventsLock<'a> {
-    fn events(&self) -> &[WindowEvent] {
-        self.0.as_slice()
     }
 }
