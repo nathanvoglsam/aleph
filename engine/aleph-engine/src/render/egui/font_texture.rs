@@ -161,7 +161,7 @@ impl FontTexture {
         assert!(y + h <= self.height);
 
         // Assert that the buffer is big enough for the reported size
-        assert!(font.pixels.len() >= w * h);
+        assert!(font.pixels().len() >= w * h);
 
         let mut row_y = 0;
         while row_y < h {

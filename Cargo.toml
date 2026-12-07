@@ -107,8 +107,8 @@ rust-version = "1.100"
 
 ## Third Party Crates
 clap = "4"
-egui = { version = "0.36", features = ["bytemuck"] } ## Heavy
-egui_plot = "0.37" ## Heavy
+egui = { version = "0.38", features = ["bytemuck"] } ## Heavy
+egui_plot = "0.39" ## Heavy
 ignore = "0.4"
 rayon = "1"
 tokio = { version = "1", features = ["rt", "time", "parking_lot", "sync", "macros"] }

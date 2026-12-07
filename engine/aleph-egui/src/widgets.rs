@@ -78,7 +78,7 @@ impl FrameTimeHistory {
 pub fn frame_stats(ctx: &Context, frame_time_history: &FrameTimeHistory) {
     let f = || {
         Window::new("FrameStats")
-            .id("frame-time-window".into())
+            .id(egui::Id::unique("frame-time-window"))
             .collapsible(true)
             .resizable([false, false])
             .show(&ctx, |ui| {
@@ -131,7 +131,7 @@ pub fn frame_stats(ctx: &Context, frame_time_history: &FrameTimeHistory) {
 pub fn memory_stats(ctx: &Context, history: &mut MemoryStats) {
     let f = || {
         Window::new("Memory Stats")
-            .id("memory-stats-window".into())
+            .id(egui::Id::unique("memory-stats-window"))
             .collapsible(true)
             .show(&ctx, |ui| {
                 ui.heading("Memory Stats");

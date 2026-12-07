@@ -210,8 +210,9 @@ impl InputManager {
                 let event = egui::Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Line,
                     delta,
-                    modifiers: self.modifiers,
                     phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: self.modifiers,
                 };
                 out.push(event);
             }
@@ -267,6 +268,7 @@ pub fn process_egui_output(
     for command in output.commands {
         match command {
             egui::OutputCommand::CopyText(text) => clipboard.set(&text),
+            egui::OutputCommand::TextSelectionSettled(_) => {}
             egui::OutputCommand::CopyImage(_color_image) => {}
             egui::OutputCommand::OpenUrl(_open_url) => {}
         }
