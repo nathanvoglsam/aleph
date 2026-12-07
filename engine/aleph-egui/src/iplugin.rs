@@ -34,7 +34,9 @@ use aleph_alloc::instrumentation::IAllocationCategory;
 use egui::ClippedPrimitive;
 use engine_api::label::make_label;
 use engine_api::make_plugin_description_for_crate;
-use engine_api::platform::{AClipboard, AEvents, AFrameTimer, AKeyboard, AMouse, AWindow};
+use engine_api::platform::{
+    AClipboard, AEventsRing, AFrameTimer, AMouse, AWindow, EventsRingCursor,
+};
 use engine_api::plugin::{
     IPlugin, IPluginRegistrar, IRegistryAccessor, InitOrder, PluginDescription, Provides,
 };
@@ -44,6 +46,7 @@ use crate::traits::{
     AEguiContextProvider, AEguiRenderData, EguiContextProvider, EguiRenderData,
     IEguiContextProvider,
 };
+use crate::utils::InputManager;
 use crate::{Egui, IEguiRenderData, RenderData};
 
 pub struct PluginEgui();
@@ -67,9 +70,8 @@ impl IPlugin for PluginEgui {
         // We need to get handles to all these when we initialize to save querying them every frame
         registrar.requires::<AWindow>(InitOrder::After);
         registrar.requires::<AMouse>(InitOrder::After);
-        registrar.requires::<AKeyboard>(InitOrder::After);
         registrar.requires::<AFrameTimer>(InitOrder::After);
-        registrar.requires::<AEvents>(InitOrder::After);
+        registrar.requires::<AEventsRing>(InitOrder::After);
         registrar.requires::<AClipboard>(InitOrder::After);
     }
 
@@ -79,16 +81,20 @@ impl IPlugin for PluginEgui {
 
         let window = registry.get_interface::<AWindow>().unwrap().get();
         let mouse = registry.get_interface::<AMouse>().unwrap().get();
-        let keyboard = registry.get_interface::<AKeyboard>().unwrap().get();
         let frame_timer = registry.get_interface::<AFrameTimer>().unwrap().get();
-        let events = registry.get_interface::<AEvents>().unwrap().get();
+        let events_ring = registry.get_interface::<AEventsRing>().unwrap().get();
         let clipboard = registry.get_interface::<AClipboard>().unwrap().get();
 
-        let pre_update_keyboard = keyboard.clone();
         let pre_update_frame_timer = frame_timer.clone();
         let pre_update_ctx = context_provider.clone();
         let pre_update_window = window.clone();
-        let pre_update_events = events.clone();
+        let pre_update_events = events_ring.clone();
+        let pre_update_clipboard = clipboard.clone();
+        let mut pre_update_events_cursor = EventsRingCursor::new();
+        let mut pre_update_input_manager = InputManager {
+            modifiers: Default::default(),
+            content_scale: window.current_content_scale(),
+        };
         registry
             .core()
             .schedule
@@ -96,16 +102,16 @@ impl IPlugin for PluginEgui {
                 CoreStage::PreUpdate.into(),
                 make_label!("egui::pre_update"),
                 move || {
-                    let context_provider = pre_update_ctx.deref();
-                    let window = pre_update_window.deref();
-                    let keyboard = pre_update_keyboard.deref();
-                    let frame_timer = pre_update_frame_timer.deref();
-                    let events = pre_update_events.deref();
-
                     let input = Egui::with(|| {
-                        crate::utils::get_egui_input(window, keyboard, frame_timer, events)
+                        pre_update_input_manager.get_egui_input(
+                            &mut pre_update_events_cursor,
+                            pre_update_clipboard.as_ref(),
+                            pre_update_window.as_ref(),
+                            pre_update_frame_timer.as_ref(),
+                            pre_update_events.as_ref(),
+                        )
                     });
-                    context_provider.begin_frame(input);
+                    pre_update_ctx.begin_frame(input);
                 },
             );
 
