@@ -252,6 +252,30 @@ impl IWindow for Window {
     fn metal_layer(&self) -> Option<NonNull<c_void>> {
         self.metal_layer
     }
+
+    fn start_text_input(&self) {
+        self.window
+            .borrow()
+            .subsystem()
+            .text_input()
+            .start(&self.window.borrow());
+    }
+
+    fn text_input_active(&self) -> bool {
+        self.window
+            .borrow()
+            .subsystem()
+            .text_input()
+            .is_active(&self.window.borrow())
+    }
+
+    fn stop_text_input(&self) {
+        self.window
+            .borrow()
+            .subsystem()
+            .text_input()
+            .stop(&self.window.borrow());
+    }
 }
 
 impl HasDisplayHandle for Window {

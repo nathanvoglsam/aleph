@@ -148,6 +148,21 @@ pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + 'static {
     /// Returns the 'CAMetalLayer' pointer for the window, if one exists.
     ///
     fn metal_layer(&self) -> Option<NonNull<c_void>>;
+
+    ///
+    /// Starts text input for this window, enabling the delivery of text input events.
+    ///
+    fn start_text_input(&self);
+
+    ///
+    /// Returns whether text input is currently active for this window.
+    ///
+    fn text_input_active(&self) -> bool;
+
+    ///
+    /// Stops text input for this window, disabling the delivery of text input events.
+    ///
+    fn stop_text_input(&self);
 }
 
 crate::make_interface_identifier!(AWindow, IWindow);

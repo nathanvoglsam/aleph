@@ -47,10 +47,10 @@ pub struct InputManager {
 }
 
 impl InputManager {
-    pub fn new(window: &dyn IWindow) -> Self {
+    pub fn new() -> Self {
         Self {
             modifiers: egui::Modifiers::default(),
-            content_scale: window.current_content_scale(),
+            content_scale: 1.0,
             pointer_pos_in_points: None,
             // A freshly created window typically has focus. Start focused so egui accepts input
             // immediately, matching the previous behavior; `FocusGained`/`FocusLost` will correct
@@ -333,6 +333,8 @@ pub fn process_egui_output(
     mouse: &dyn IMouse,
     clipboard: &dyn IClipboard,
     open_url: &dyn IOpenUrl,
+    window: &dyn IWindow,
+    wants_keyboard_input: bool,
 ) {
     for command in output.commands {
         match command {
@@ -354,6 +356,18 @@ pub fn process_egui_output(
             egui::OutputCommand::OpenUrl(open_url_command) => {
                 open_url.open_url(&open_url_command.url);
             }
+        }
+    }
+
+    // egui reports that it wants keyboard input while some widget has keyboard focus (e.g. a
+    // `TextEdit`, or any other widget that consumes text). SDL only delivers text input events
+    // while text input is active, so mirror egui's state onto the window's SDL text-input state,
+    // toggling it only when it actually changes.
+    if wants_keyboard_input != window.text_input_active() {
+        if wants_keyboard_input {
+            window.start_text_input();
+        } else {
+            window.stop_text_input();
         }
     }
 
