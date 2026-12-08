@@ -423,27 +423,15 @@ impl InputCollector {
     fn handle_requests(&mut self, cursors: &HashMap<Cursor, sdl3::mouse::Cursor>) {
         let mut sdl = self.sdl.borrow_mut();
 
-        let mut window = sdl.window.take().unwrap();
+        let window = sdl.window.take().unwrap();
         let mouse_utils = sdl.mouse_util.take().unwrap();
-        let mut window_state = self
-            .providers
-            .window
-            .as_ref()
-            .map(|v| v.state.write())
-            .unwrap();
 
         self.providers
             .mouse
             .as_deref()
             .unwrap()
             .process_mouse_requests(&window, &mouse_utils, cursors);
-        self.providers
-            .window
-            .as_deref()
-            .unwrap()
-            .process_window_requests(&mut window, &mut window_state);
 
-        drop(window_state);
         sdl.mouse_util = Some(mouse_utils);
         sdl.window = Some(window);
     }
@@ -465,7 +453,6 @@ impl InputCollector {
         let sdl = sdl_handle.deref_mut();
 
         let event_pump = sdl.event_pump.as_mut().unwrap();
-        let sdl_window = sdl.window.as_mut().unwrap();
         let sdl_gamepad = sdl.gamepad.as_mut().unwrap();
 
         let window = self.providers.window.as_deref().unwrap();
@@ -473,12 +460,6 @@ impl InputCollector {
         let keyboard = self.providers.keyboard.as_deref().unwrap();
         let gamepads = self.providers.gamepads.as_deref().unwrap();
 
-        let mut window_state = self
-            .providers
-            .window
-            .as_ref()
-            .map(|v| v.state.write())
-            .unwrap();
         let mut keyboard_state = self
             .providers
             .keyboard
@@ -498,7 +479,7 @@ impl InputCollector {
                     self.quit_handle.quit();
                 }
                 SdlEvent::Window { win_event, .. } => {
-                    window.process_window_event(&mut window_state, win_event);
+                    window.process_window_event(win_event);
                 }
                 event @ SdlEvent::KeyDown { .. }
                 | event @ SdlEvent::KeyUp { .. }
@@ -518,24 +499,12 @@ impl InputCollector {
             }
         }
 
-        let content_scale = sdl_window
-            .get_display()
-            .ok()
-            .map(|v| v.get_content_scale().ok())
-            .flatten()
-            .unwrap_or(1.0f32);
-
-        window_state.current_content_scale = content_scale;
-        window_state.current_display_scale = sdl_window.display_scale();
-        window_state.current_pixel_density = sdl_window.pixel_density();
-
         // Update the mouse's state from the fresh sequence of events
         mouse.update_state(&event_pump);
 
         // Publish the active controller's state now that we've flushed the event pump
         gamepads.publish_active_state(&gamepads_map, &gamepad_events);
 
-        drop(window_state);
         drop(keyboard_state);
         drop(gamepads_map);
     }

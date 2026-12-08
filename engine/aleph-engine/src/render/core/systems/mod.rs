@@ -32,3 +32,4 @@ pub mod publish_egui_scene;
 pub mod publish_render_scene;
 pub mod render;
 pub mod surface_sender;
+pub mod window_mailbox_sender;

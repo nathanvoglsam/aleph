@@ -27,58 +27,23 @@
 // SOFTWARE.
 //
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use api::platform::{
     HasDisplayHandle, HasWindowHandle, IWindow, RawDisplayHandle, RawWindowHandle,
 };
-use parking_lot::{Mutex, RwLock};
 use raw_window_handle::{DisplayHandle, HandleError, WindowHandle};
 use sdl3::video::FullscreenType;
 
 ///
-/// Does what it sends on the tin, holds the most recently collected state of the window. For more
-/// info regarding "recently collected" see the documentation for `Window`
+/// The struct that provides the context for, and implements, `IWindow`
 ///
-pub(crate) struct WindowState {
-    /// The title/text in the window header
-    pub(crate) title: String,
-
-    /// The current width of the window on the desktop
-    pub(crate) current_width: u32,
-
-    /// The current height of the window on the desktop
-    pub(crate) current_height: u32,
-
-    /// The current width of the drawable surface
-    pub(crate) drawable_width: u32,
-
-    /// The current height of the drawable surface
-    pub(crate) drawable_height: u32,
-
-    /// The width of the window when not fullscreen
-    pub(crate) windowed_width: u32,
-
-    /// The height of the window when not fullscreen
-    pub(crate) windowed_height: u32,
-
-    /// Whether the window is currently fullscreen
-    pub(crate) fullscreen: bool,
-
-    /// Is the window currently focused
-    pub(crate) focused: bool,
-
-    /// Is the content scaling of the window based on the display it is currently on
-    pub(crate) current_content_scale: f32,
-
-    /// Is the scaling of the window based on the display it is currently on
-    pub(crate) current_display_scale: f32,
-
-    /// The pixel density of the window's drawable surface
-    pub(crate) current_pixel_density: f32,
+pub struct Window {
+    /// Handle to the SDL3 window
+    pub(crate) window: RefCell<sdl3::video::Window>,
 
     /// The window's display handle
     pub(crate) display_handle: RawDisplayHandle,
@@ -88,50 +53,6 @@ pub(crate) struct WindowState {
 
     /// The 'CAMetalLayer' pointer for the window, only available on Metal (Apple) platforms.
     pub(crate) metal_layer: Option<NonNull<c_void>>,
-}
-
-unsafe impl Send for WindowState {}
-unsafe impl Sync for WindowState {}
-
-///
-/// Represents the set of possible state change requests the window can perform
-///
-pub(crate) enum WindowRequest {
-    /// Request the window to update it's title
-    ChangeTitle(String),
-
-    /// Request the window change to the provided width and height
-    ChangeSize(u32, u32),
-
-    /// Request the window change to the provided width
-    ChangeWidth(u32),
-
-    /// Request the window change to the provided height
-    ChangeHeight(u32),
-
-    /// Request the window to become fullscreen
-    GoFullscreen,
-
-    /// Request the window to become windowed
-    GoWindowed,
-
-    /// Request the window to toggle between windowed and fullscreen
-    ToggleFullscreen,
-}
-
-///
-/// The struct that provides the context for, and implements, `IWindow`
-///
-pub struct Window {
-    /// The window state, as recorded at the beginning of a frame
-    pub(crate) state: RwLock<WindowState>,
-
-    /// The request queue that will be flushed and handled at the beginning of the frame after a
-    /// request is made
-    pub(crate) requests: Mutex<Vec<WindowRequest>>,
-
-    /// A flag that is used to check whether the window has been resized
-    pub(crate) resized: AtomicBool,
 }
 
 impl Window {
@@ -198,40 +119,11 @@ impl Window {
             }
         };
 
-        let content_scale = window
-            .get_display()
-            .ok()
-            .map(|v| v.get_content_scale().ok())
-            .flatten()
-            .unwrap_or(1.0f32);
-        let display_scale = window.display_scale();
-        let pixel_density = window.pixel_density();
-
-        let size = window.size();
-        let drawable_size = window.size_in_pixels();
-
-        let window_state = WindowState {
-            title: title.to_string(),
-            current_width: size.0,
-            current_height: size.1,
-            drawable_width: drawable_size.0,
-            drawable_height: drawable_size.1,
-            windowed_width: size.0,
-            windowed_height: size.1,
-            fullscreen: window.fullscreen_state() == FullscreenType::Off,
-            focused: window.has_input_focus(),
-            current_content_scale: content_scale,
-            current_display_scale: display_scale,
-            current_pixel_density: pixel_density,
+        let out = Self {
+            window: RefCell::new(window.clone()),
             display_handle,
             window_handle,
             metal_layer,
-        };
-
-        let out = Self {
-            state: RwLock::new(window_state),
-            requests: Mutex::new(Vec::new()),
-            resized: AtomicBool::new(false),
         };
 
         window.raise();
@@ -243,34 +135,21 @@ impl Window {
     /// Internal function for handling internal reactions to window events then pushing them to the
     /// event queue
     ///
-    pub(crate) fn process_window_event(
-        &self,
-        window_state: &mut WindowState,
-        event: sdl3::event::WindowEvent,
-    ) {
+    pub(crate) fn process_window_event(&self, event: sdl3::event::WindowEvent) {
         match &event {
             sdl3::event::WindowEvent::Resized(width, height) => {
-                self.resized.store(true, Ordering::Relaxed);
-                window_state.current_width = *width as u32;
-                window_state.current_height = *height as u32;
                 log::trace!("Window logical size changed: {}x{}", width, height);
             }
-            sdl3::event::WindowEvent::FocusGained => {
-                window_state.focused = true;
-            }
-            sdl3::event::WindowEvent::FocusLost => {
-                window_state.focused = false;
-            }
+
             sdl3::event::WindowEvent::PixelSizeChanged(width, height) => {
-                self.resized.store(true, Ordering::Relaxed);
-                window_state.drawable_width = *width as u32;
-                window_state.drawable_height = *height as u32;
                 log::trace!("Window pixel size changed: {}x{}", width, height);
             }
             sdl3::event::WindowEvent::DisplayChanged(v) => {
                 log::trace!("Window display changed: {v}");
             }
             sdl3::event::WindowEvent::Moved(_, _)
+            | sdl3::event::WindowEvent::FocusGained
+            | sdl3::event::WindowEvent::FocusLost
             | sdl3::event::WindowEvent::Minimized
             | sdl3::event::WindowEvent::Maximized
             | sdl3::event::WindowEvent::Restored
@@ -288,220 +167,103 @@ impl Window {
             }
         }
     }
-
-    ///
-    /// Internal function for handling internal reactions to window events then pushing them to the
-    /// event queue
-    ///
-    pub(crate) fn process_window_requests(
-        &self,
-        window: &mut sdl3::video::Window,
-        window_state: &mut WindowState,
-    ) {
-        for request in self.requests.lock().drain(..) {
-            match request {
-                WindowRequest::ChangeTitle(title) => {
-                    log::trace!("Attempting to change window title");
-                    window_state.title = title;
-                    window
-                        .set_title(&window_state.title)
-                        .expect("Failed to set window title");
-                    log::trace!("Successfuly changed window title");
-                    log::trace!("Window Title: {}", &window_state.title);
-                }
-                WindowRequest::ChangeSize(width, height) => {
-                    log::trace!("Attempting to change window size");
-                    window_state.current_width = width;
-                    window_state.current_height = height;
-                    window
-                        .set_size(width, height)
-                        .expect("Failed to resize window");
-                    log::trace!("Successfuly changed window size");
-                    log::trace!("Window Size: {}x{}", width, height);
-                }
-                WindowRequest::ChangeWidth(width) => {
-                    log::trace!("Attempting to change window width");
-                    window_state.current_width = width;
-                    window
-                        .set_size(width, window_state.current_height)
-                        .expect("Failed to resize window");
-                    log::trace!("Successfuly changed window width");
-                    log::trace!("Window Size: {}x{}", width, window_state.current_height);
-                }
-                WindowRequest::ChangeHeight(height) => {
-                    log::trace!("Attempting to change window height");
-                    window_state.current_height = height;
-                    window
-                        .set_size(window_state.current_width, height)
-                        .expect("Failed to resize window");
-                    log::trace!("Successfuly changed window height");
-                    log::trace!("Window Size: {}x{}", window_state.current_width, height);
-                }
-                WindowRequest::GoFullscreen => Self::handle_go_fullscreen(window, window_state),
-                WindowRequest::GoWindowed => Self::handle_go_windowed(window, window_state),
-                WindowRequest::ToggleFullscreen => {
-                    if window_state.fullscreen {
-                        Self::handle_go_windowed(window, window_state);
-                    } else {
-                        Self::handle_go_fullscreen(window, window_state);
-                    }
-                }
-            }
-        }
-    }
-
-    fn handle_go_fullscreen(window: &mut sdl3::video::Window, window_state: &mut WindowState) {
-        log::trace!("Attempting to go fullscreen");
-        window_state.windowed_width = window_state.current_width;
-        window_state.windowed_height = window_state.current_height;
-
-        window
-            .set_fullscreen(true)
-            .expect("Failed to set window fullscreen");
-
-        let display_mode = window
-            .display_mode()
-            .expect("Failed to get window display mode");
-
-        window_state.fullscreen = true;
-        window_state.current_width = display_mode.w as _;
-        window_state.current_height = display_mode.h as _;
-        log::trace!("Successfully went fullscreen");
-        log::trace!(
-            "Window Size: {}x{}",
-            window_state.current_width,
-            window_state.current_height,
-        );
-    }
-
-    fn handle_go_windowed(window: &mut sdl3::video::Window, window_state: &mut WindowState) {
-        log::trace!("Attempting to go windowed mode");
-        window_state.current_width = window_state.windowed_width;
-        window_state.current_height = window_state.windowed_height;
-
-        window_state.fullscreen = false;
-        window
-            .set_fullscreen(false)
-            .expect("Failed to set window fullscreen");
-        window
-            .set_size(window_state.windowed_width, window_state.windowed_height)
-            .expect("Failed to reset window size after leaving fullscreen");
-
-        log::trace!("Successfully went windowed");
-        log::trace!(
-            "Window Size: {}x{}",
-            window_state.current_width,
-            window_state.current_height,
-        );
-    }
 }
 
 impl IWindow for Window {
-    fn resized(&self) -> bool {
-        self.resized.swap(false, Ordering::Relaxed)
-    }
-
     fn title(&self) -> String {
-        self.state.read().title.clone()
+        self.window.borrow().title().to_owned()
     }
 
-    fn set_title(&self, title: String) {
-        self.requests.lock().push(WindowRequest::ChangeTitle(title));
-    }
-
-    fn width(&self) -> u32 {
-        self.state.read().current_width
-    }
-
-    fn set_width(&self, width: u32) {
-        self.requests.lock().push(WindowRequest::ChangeWidth(width));
-    }
-
-    fn height(&self) -> u32 {
-        self.state.read().current_height
-    }
-
-    fn set_height(&self, height: u32) {
-        self.requests
-            .lock()
-            .push(WindowRequest::ChangeHeight(height));
+    fn set_title(&self, title: &str) {
+        log::trace!("Attempting to set window title to '{title}'");
+        let _ = self
+            .window
+            .borrow_mut()
+            .set_title(title)
+            .inspect_err(|e| log::warn!("Failed to set window title: '{e}'"));
     }
 
     fn size(&self) -> (u32, u32) {
-        let state = self.state.read();
-        (state.current_width, state.current_height)
+        self.window.borrow().size()
     }
 
     fn set_size(&self, width: u32, height: u32) {
-        self.requests
-            .lock()
-            .push(WindowRequest::ChangeSize(width, height));
-    }
-
-    fn drawable_width(&self) -> u32 {
-        self.state.read().drawable_width
-    }
-
-    fn drawable_height(&self) -> u32 {
-        self.state.read().drawable_height
+        log::trace!("Attempting to set window size to '{width}x{height}'");
+        let _ = self
+            .window
+            .borrow_mut()
+            .set_size(width, height)
+            .inspect_err(|e| log::warn!("Failed to set window size: '{e}'"));
     }
 
     fn drawable_size(&self) -> (u32, u32) {
-        let state = self.state.read();
-        (state.drawable_width, state.drawable_height)
+        self.window.borrow().size_in_pixels()
     }
 
     fn fullscreen(&self) -> bool {
-        self.state.read().fullscreen
-    }
-
-    fn focused(&self) -> bool {
-        self.state.read().focused
+        self.window.borrow().fullscreen_state() != FullscreenType::Off
     }
 
     fn go_fullscreen(&self) {
-        self.requests.lock().push(WindowRequest::GoFullscreen);
+        log::trace!("Attempting to go fullscreen");
+        let _ = self
+            .window
+            .borrow_mut()
+            .set_fullscreen(true)
+            .inspect_err(|e| log::warn!("Failed to set window fullscreen: '{e}'"));
     }
 
     fn go_windowed(&self) {
-        self.requests.lock().push(WindowRequest::GoWindowed);
+        log::trace!("Attempting to go windowed mode");
+
+        let _ = self
+            .window
+            .borrow_mut()
+            .set_fullscreen(false)
+            .inspect_err(|e| log::warn!("Failed to set window to windowed: '{e}'"));
     }
 
     fn toggle_fullscreen(&self) {
-        self.requests.lock().push(WindowRequest::ToggleFullscreen);
+        if self.fullscreen() {
+            self.go_windowed();
+        } else {
+            self.go_fullscreen();
+        }
     }
 
     fn current_content_scale(&self) -> f32 {
-        let state = self.state.read();
-        state.current_content_scale
+        self.window
+            .borrow()
+            .get_display()
+            .ok()
+            .map(|v| v.get_content_scale().ok())
+            .flatten()
+            .unwrap_or(1.0)
     }
 
     fn current_display_scale(&self) -> f32 {
-        let state = self.state.read();
-        state.current_display_scale
+        self.window.borrow().display_scale()
     }
 
     fn current_pixel_density(&self) -> f32 {
-        let state = self.state.read();
-        state.current_pixel_density
+        self.window.borrow().pixel_density()
     }
 
     fn metal_layer(&self) -> Option<NonNull<c_void>> {
-        let state = self.state.read();
-        state.metal_layer
+        self.metal_layer
     }
 }
 
 impl HasDisplayHandle for Window {
     fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
-        let handle = self.state.read().display_handle;
+        let handle = self.display_handle;
         unsafe { Ok(DisplayHandle::borrow_raw(handle)) }
     }
 }
 
 impl HasWindowHandle for Window {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-        let handle = self.state.read().window_handle;
+        let handle = self.window_handle;
         unsafe { Ok(WindowHandle::borrow_raw(handle)) }
     }
 }

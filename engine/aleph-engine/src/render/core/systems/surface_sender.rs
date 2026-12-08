@@ -30,22 +30,28 @@
 use std::sync::Arc;
 
 use api::label::{Label, make_label};
-use api::platform::IWindow;
+use api::platform::{EventsRingCursor, IEventsRing};
 use api::schedule::CoreStage;
 use api::scheduler::Schedule;
 use crossbeam::channel::Sender;
 use mg::renderer::surface_notify::SurfaceNotification;
+use parking_lot::Mutex;
 
 pub struct SurfaceSenderSystem {
-    window: Arc<dyn IWindow>,
+    events_cursor: Mutex<EventsRingCursor>,
+    events_ring: Arc<dyn IEventsRing>,
     sender: Sender<SurfaceNotification>,
 }
 
 impl SurfaceSenderSystem {
     pub const LABEL: Label = make_label!("render::SurfaceSenderSystem");
 
-    pub fn new(window: Arc<dyn IWindow>, sender: Sender<SurfaceNotification>) -> Self {
-        Self { window, sender }
+    pub fn new(events_ring: Arc<dyn IEventsRing>, sender: Sender<SurfaceNotification>) -> Self {
+        Self {
+            events_cursor: Default::default(),
+            events_ring,
+            sender,
+        }
     }
 
     pub fn register(self, schedule: &mut Schedule) {
@@ -60,9 +66,21 @@ impl SurfaceSenderSystem {
     }
 
     pub fn run(&self) {
-        if self.window.resized() {
-            let size = self.window.drawable_size();
-            let size = rhi::Extent2D::new(size.0, size.1);
+        let mut new_size = None;
+        let mut events_cursor = self.events_cursor.lock();
+        for event in events_cursor.iter::<_, 512>(self.events_ring.as_ref()) {
+            match event {
+                sdl3::event::Event::Window { win_event, .. } => match win_event {
+                    sdl3::event::WindowEvent::PixelSizeChanged(width, height) => {
+                        new_size = Some((width, height));
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        if let Some((width, height)) = new_size {
+            let size = rhi::Extent2D::new(width as u32, height as u32);
             self.sender
                 .try_send(SurfaceNotification::Resized(size))
                 .ok()

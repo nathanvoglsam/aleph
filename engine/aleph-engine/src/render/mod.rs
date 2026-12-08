@@ -63,8 +63,9 @@ use crate::render::core::systems::publish_egui_scene::PublishEguiSceneSystem;
 use crate::render::core::systems::publish_render_scene::PublishRenderSceneSystem;
 use crate::render::core::systems::render::RenderSystem;
 use crate::render::core::systems::surface_sender::SurfaceSenderSystem;
+use crate::render::core::systems::window_mailbox_sender::WindowMailboxSenderSystem;
 use crate::render::default_resources::DefaultResources;
-use crate::render::egui::render_plane::EguiRenderPlane;
+use crate::render::egui::render_plane::{EguiRenderPlane, WindowMailbox};
 
 pub struct PluginRender {
     device: Option<Arc<dyn rhi::IDevice>>,
@@ -88,6 +89,7 @@ impl IPlugin for PluginRender {
     }
 
     fn register(&mut self, registrar: &mut dyn IPluginRegistrar) {
+        registrar.requires::<AEventsRing>(InitOrder::After);
         registrar.requires::<AWindow>(InitOrder::After);
         registrar.requires::<ARhiProvider>(InitOrder::After);
         registrar.requires::<ARouter>(InitOrder::After);
@@ -107,6 +109,9 @@ impl IPlugin for PluginRender {
 
         // Get the handle for the window
         let window = registry.get_interface::<AWindow>().unwrap().get();
+
+        // Get the events ring handle
+        let events_ring = registry.get_interface::<AEventsRing>().unwrap().get();
 
         // Get the render data slot for egui and the egui provider
         let render_data = registry.get_interface::<AEguiRenderData>().map(|v| v.get());
@@ -136,6 +141,8 @@ impl IPlugin for PluginRender {
 
         let (surface_send, surface_recv) = crossbeam::channel::unbounded();
 
+        let window_mailbox = WindowMailbox::new();
+
         // Construct the renderer object and add the resource into the registry
         let mut renderer = RendererBuilder::new();
         renderer.device(device.clone());
@@ -147,7 +154,7 @@ impl IPlugin for PluginRender {
         renderer.shader_db(Box::new(shader_db));
         renderer.render_plane(DefaultRenderPlane::default());
         if render_data.is_some() {
-            renderer.render_plane(EguiRenderPlane::new(window.clone()));
+            renderer.render_plane(EguiRenderPlane::new(window_mailbox.clone()));
         }
         renderer.render_ahead_frames(config.render_ahead_frames as usize);
         let mut renderer = renderer.build().unwrap();
@@ -182,7 +189,14 @@ impl IPlugin for PluginRender {
         // System to take the send events about the rendering surface into the renderer over the
         // channel that we gave it.
         {
-            let system = SurfaceSenderSystem::new(window.clone(), surface_send);
+            let system = SurfaceSenderSystem::new(events_ring, surface_send);
+            system.register(&mut registry.core().schedule);
+        }
+
+        // System to take the send info about the rendering surface into the egui plane over the
+        // channel that we gave it.
+        {
+            let system = WindowMailboxSenderSystem::new(window, window_mailbox);
             system.register(&mut registry.core().schedule);
         }
 

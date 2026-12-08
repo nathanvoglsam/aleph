@@ -36,30 +36,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 ///
 /// This interface should be implemented as the interface to an OS window.
 ///
-pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + Send + Sync + 'static {
-    ///
-    /// Returns whether the window has been resized since the last time this function was called.
-    ///
-    /// # Info
-    ///
-    /// This interface was created to provide a very simple, one shot function that can be called
-    /// once per frame to check if the window has been resized since last time it was checked.
-    ///
-    /// If the window has been resized then this will return true once, and only once, until the
-    /// window is resized again.
-    ///
-    /// # Warning
-    ///
-    /// This API will probably be useless to anyone other than the core engine implementers as the
-    /// function will only yield the true result once per frame. The intended use for this API is
-    /// for triggering a swap chain rebuild and this consumption based model makes the most sense
-    /// for that use case.
-    ///
-    /// If you're using the engine, and not implementing it, then you should look at the
-    /// `WindowEvents` API.
-    ///
-    fn resized(&self) -> bool;
-
+pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + 'static {
     ///
     /// Returns the title for the window
     ///
@@ -70,31 +47,7 @@ pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + Send + Sync + 'sta
     ///
     /// Will only take affect at the beginning of the next frame
     ///
-    fn set_title(&self, title: String);
-
-    ///
-    /// Return the width of the window
-    ///
-    fn width(&self) -> u32;
-
-    ///
-    /// Sets the width of the window
-    ///
-    /// Will only take affect at the beginning of the next frame
-    ///
-    fn set_width(&self, width: u32);
-
-    ///
-    /// Return the height of the window
-    ///
-    fn height(&self) -> u32;
-
-    ///
-    /// Sets the height of the window
-    ///
-    /// Will only take affect at the beginning of the next frame
-    ///
-    fn set_height(&self, height: u32);
+    fn set_title(&self, title: &str);
 
     ///
     /// Returns the dimensions of the window on the desktop
@@ -112,16 +65,6 @@ pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + Send + Sync + 'sta
     fn set_size(&self, width: u32, height: u32);
 
     ///
-    /// Returns the width of the drawable surface on the window
-    ///
-    fn drawable_width(&self) -> u32;
-
-    ///
-    /// Returns the height of the drawable surface on the window
-    ///
-    fn drawable_height(&self) -> u32;
-
-    ///
     /// Returns the dimensions of the drawable surface on the window
     ///
     /// Basically just the result of calling both `Window::drawable_width` and
@@ -133,11 +76,6 @@ pub trait IWindow: Any + HasDisplayHandle + HasWindowHandle + Send + Sync + 'sta
     /// Return if the window is currently fullscreen
     ///
     fn fullscreen(&self) -> bool;
-
-    ///
-    /// Return if the window is currently focused
-    ///
-    fn focused(&self) -> bool;
 
     ///
     /// Sets the window to fullscreen
