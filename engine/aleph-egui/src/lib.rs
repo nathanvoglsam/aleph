@@ -38,7 +38,10 @@ mod utils;
 
 pub use egui::*;
 pub use iplugin::PluginEgui;
-pub use traits::{AEguiContextProvider, AEguiRenderData, IEguiRenderData, RenderData};
+pub use traits::{
+    AEguiHost, AEguiHostPinned, AEguiRenderData, IEguiHost, IEguiHostPinned, IEguiRenderData,
+    RenderData,
+};
 
 pub struct Egui;
 aleph_alloc::new_alloc_category!(Egui, "01992eb2-0738-7fd3-8637-05630397500e");

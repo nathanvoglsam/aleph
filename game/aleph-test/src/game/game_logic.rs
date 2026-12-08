@@ -27,8 +27,8 @@
 // SOFTWARE.
 //
 
-use aleph_egui::AEguiContextProvider;
 use aleph_egui::widgets::{FrameTimeHistory, MemoryStats, frame_stats, memory_stats};
+use aleph_egui::{AEguiHost, AEguiHostPinned};
 use aleph_engine::api::components::{Camera, StaticMesh, Transform, TransformHistory};
 use aleph_engine::api::label::make_label;
 use aleph_engine::api::make_plugin_description_for_crate;
@@ -77,7 +77,8 @@ impl IPlugin for PluginGameLogic {
         registrar.requires::<AGamepads>(InitOrder::After);
         registrar.requires::<AFrameTimer>(InitOrder::After);
 
-        registrar.uses::<AEguiContextProvider>(InitOrder::After);
+        registrar.uses::<AEguiHostPinned>(InitOrder::After);
+        registrar.uses::<AEguiHost>(InitOrder::After);
 
         registrar.requires::<GltfLoader>(InitOrder::After);
     }
@@ -87,9 +88,8 @@ impl IPlugin for PluginGameLogic {
         let config: Config = serde_json::from_value(config.clone()).unwrap();
         config.log();
 
-        let egui_provider = registry
-            .get_interface::<AEguiContextProvider>()
-            .map(|v| v.get());
+        let egui_pinned = registry.get_interface::<AEguiHostPinned>().map(|v| v.get());
+        let egui = registry.get_interface::<AEguiHost>().map(|v| v.get());
         let frame_timer = registry.get_interface::<AFrameTimer>().unwrap().get();
         let keyboard = registry.get_interface::<AKeyboard>().unwrap().get();
         let events_ring = registry.get_interface::<AEventsRing>().unwrap().get();
@@ -102,31 +102,33 @@ impl IPlugin for PluginGameLogic {
             world,
         } = registry.core();
 
-        let e_frame_timer = frame_timer.clone();
-        let mut frame_time_history = FrameTimeHistory::new();
-        let mut memory_stats_state = MemoryStats::new();
-        let mut demos = egui_demo_lib::DemoWindows::default();
-        schedule.add_exclusive_at_end_system_to_stage(
-            CoreStage::Update.into(),
-            make_label!("aleph_test::ui"),
-            move || {
-                if let Some(egui) = egui_provider.as_ref() {
-                    let egui_ctx = egui.get_context();
+        if let Some(egui) = egui_pinned.as_ref() {
+            let mut demos = egui_demo_lib::DemoWindows::default();
+            egui.add_callback(Box::new(move |egui_ctx| {
+                demos.logic(egui_ctx);
+                egui_ctx.root_ui(|ui| {
+                    demos.ui(ui);
+                });
 
-                    let dt = e_frame_timer.delta_time();
-                    frame_time_history.next_frame(dt);
-                    frame_stats(&egui_ctx, &frame_time_history);
+                true
+            }));
+        }
 
-                    memory_stats_state.next_frame();
-                    memory_stats(&egui_ctx, &mut memory_stats_state);
+        if let Some(egui) = egui.as_ref() {
+            let e_frame_timer = frame_timer.clone();
+            let mut frame_time_history = FrameTimeHistory::new();
+            let mut memory_stats_state = MemoryStats::new();
+            egui.add_callback(Box::new(move |egui_ctx| {
+                let dt = e_frame_timer.delta_time();
+                frame_time_history.next_frame(dt);
+                frame_stats(egui_ctx, &frame_time_history);
 
-                    demos.logic(&egui_ctx);
-                    egui_ctx.root_ui(|ui| {
-                        demos.ui(ui);
-                    });
-                }
-            },
-        );
+                memory_stats_state.next_frame();
+                memory_stats(egui_ctx, &mut memory_stats_state);
+
+                true
+            }));
+        }
 
         let camera = world.insert((
             Transform {

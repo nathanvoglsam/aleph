@@ -27,11 +27,9 @@
 // SOFTWARE.
 //
 
-use std::ops::Deref;
 use std::sync::Arc;
 
 use aleph_alloc::instrumentation::IAllocationCategory;
-use egui::ClippedPrimitive;
 use engine_api::label::make_label;
 use engine_api::make_plugin_description_for_crate;
 use engine_api::platform::{
@@ -42,13 +40,9 @@ use engine_api::plugin::{
 };
 use engine_api::schedule::CoreStage;
 
-use crate::traits::{
-    AEguiContextProvider, AEguiRenderData, EguiContextProvider, EguiRenderData,
-    IEguiContextProvider,
-};
+use crate::traits::{AEguiHost, AEguiHostPinned, AEguiRenderData, EguiHost, EguiRenderData};
 use crate::utils::InputManager;
 use crate::{Egui, IEguiRenderData, RenderData};
-
 pub struct PluginEgui();
 
 impl PluginEgui {
@@ -64,7 +58,8 @@ impl IPlugin for PluginEgui {
 
     fn register(&mut self, registrar: &mut dyn IPluginRegistrar) {
         // We export two interfaces for interacting with egui
-        registrar.provides::<AEguiContextProvider>(Provides::Always);
+        registrar.provides::<AEguiHost>(Provides::Always);
+        registrar.provides::<AEguiHostPinned>(Provides::Always);
         registrar.provides::<AEguiRenderData>(Provides::Always);
 
         // We need to get handles to all these when we initialize to save querying them every frame
@@ -78,7 +73,9 @@ impl IPlugin for PluginEgui {
 
     fn on_init(&mut self, registry: &mut dyn IRegistryAccessor) {
         let render_data: Arc<EguiRenderData> = Arc::default();
-        let context_provider: Arc<EguiContextProvider> = Arc::default();
+        let (host, host_pinned) = EguiHost::new_pair();
+        let host = Arc::new(host);
+        let host_pinned = Arc::new(host_pinned);
 
         let window = registry.get_interface::<AWindow>().unwrap().get();
         let mouse = registry.get_interface::<AMouse>().unwrap().get();
@@ -87,71 +84,56 @@ impl IPlugin for PluginEgui {
         let clipboard = registry.get_interface::<AClipboard>().unwrap().get();
         let open_url = registry.get_interface::<AOpenUrl>().unwrap().get();
 
-        let pre_update_frame_timer = frame_timer.clone();
-        let pre_update_ctx = context_provider.clone();
-        let pre_update_window = window.clone();
-        let pre_update_events = events_ring.clone();
-        let pre_update_clipboard = clipboard.clone();
-        let mut pre_update_events_cursor = EventsRingCursor::new();
-        let mut pre_update_input_manager = InputManager::new(window.as_ref());
-        registry
-            .core()
-            .schedule
-            .add_exclusive_at_start_system_to_stage(
-                CoreStage::PreUpdate.into(),
-                make_label!("egui::pre_update"),
-                move || {
-                    let input = Egui::with(|| {
-                        pre_update_input_manager.get_egui_input(
-                            &mut pre_update_events_cursor,
-                            pre_update_clipboard.as_ref(),
-                            pre_update_window.as_ref(),
-                            pre_update_frame_timer.as_ref(),
-                            pre_update_events.as_ref(),
-                        )
-                    });
-                    pre_update_ctx.begin_frame(input);
-                },
-            );
-
-        let post_update_mouse = mouse.clone();
-        let post_update_rnd = render_data.clone();
-        let post_update_ctx = context_provider.clone();
-        let post_update_open_url = open_url.clone();
+        let host_handle = host.clone();
+        let host_pinned_handle = host_pinned.clone();
+        let rnd = render_data.clone();
+        let mut events_cursor = EventsRingCursor::new();
+        let mut input_manager = InputManager::new();
         registry
             .core()
             .schedule
             .add_exclusive_at_end_system_to_stage(
                 CoreStage::PostUpdate.into(),
-                make_label!("egui::post_update"),
+                make_label!("egui::frame"),
                 move || {
-                    let render_data = post_update_rnd.deref();
-                    let context_provider = post_update_ctx.deref();
+                    Egui::with(|| {
+                        let input = input_manager.get_egui_input(
+                            &mut events_cursor,
+                            clipboard.as_ref(),
+                            window.as_ref(),
+                            frame_timer.as_ref(),
+                            events_ring.as_ref(),
+                        );
 
-                    let mouse = post_update_mouse.deref();
-                    let clipboard = clipboard.deref();
-                    let open_url = post_update_open_url.deref();
+                        let output = crate::traits::run_frame(
+                            host_handle.as_ref(),
+                            host_pinned_handle.as_ref(),
+                            input,
+                        );
 
-                    let output = context_provider.end_frame();
-                    crate::utils::process_egui_output(
-                        output.platform_output,
-                        mouse,
-                        clipboard,
-                        open_url,
-                    );
+                        crate::utils::process_egui_output(
+                            output.platform_output,
+                            mouse.as_ref(),
+                            clipboard.as_ref(),
+                            open_url.as_ref(),
+                            window.as_ref(),
+                            host_handle.context().egui_wants_keyboard_input(),
+                        );
 
-                    let egui_ctx = context_provider.get_context();
-                    let jobs: Vec<ClippedPrimitive> =
-                        Egui::with(|| egui_ctx.tessellate(output.shapes, output.pixels_per_point));
+                        let egui_ctx = host_handle.context();
+                        let jobs: Vec<egui::ClippedPrimitive> =
+                            egui_ctx.tessellate(output.shapes, output.pixels_per_point);
 
-                    render_data.put(RenderData {
-                        primitives: jobs,
-                        textures_delta: output.textures_delta,
-                    });
+                        rnd.put(RenderData {
+                            primitives: jobs,
+                            textures_delta: output.textures_delta,
+                        });
+                    })
                 },
             );
 
-        registry.provide(AEguiContextProvider(context_provider));
+        registry.provide(AEguiHost(host));
+        registry.provide(AEguiHostPinned(host_pinned));
         registry.provide(AEguiRenderData(render_data));
     }
 }
