@@ -27,8 +27,8 @@
 // SOFTWARE.
 //
 
-use aleph_egui::widgets::{FrameTimeHistory, MemoryStats, frame_stats, memory_stats};
-use aleph_egui::{AEguiHost, AEguiHostPinned};
+use aleph_egui_api::widgets::{FrameTimeHistory, MemoryStats, frame_stats, memory_stats};
+use aleph_egui_api::{AEguiHost, AEguiHostPinned};
 use aleph_engine::api::components::{Camera, StaticMesh, Transform, TransformHistory};
 use aleph_engine::api::label::make_label;
 use aleph_engine::api::make_plugin_description_for_crate;

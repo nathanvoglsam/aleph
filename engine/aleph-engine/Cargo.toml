@@ -64,7 +64,7 @@ aleph-rhi-loader = { workspace = true }
 aleph-rhi-api = { workspace = true }
 aleph-objc = { workspace = true }
 aleph-device-allocators = { workspace = true }
-aleph-egui = { workspace = true }
+aleph-egui-api = { workspace = true }
 aleph-frame-graph = { workspace = true }
 aleph-math = { workspace = true }
 aleph-pin-board = { workspace = true }

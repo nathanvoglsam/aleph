@@ -40,7 +40,7 @@ use aleph_math::Vec2;
 use aleph_nstr::nstr;
 use aleph_pin_board::PinBoard;
 use api::ecs::register_component;
-use egui::RenderData;
+use egui_api::RenderData;
 
 use crate::render::shaders;
 
@@ -224,7 +224,7 @@ pub fn pass(
             let mut vtx_base = 0;
             let mut idx_base = 0;
             for job in render_data.primitives.iter() {
-                if let aleph_egui::epaint::Primitive::Mesh(triangles) = &job.primitive {
+                if let egui_api::egui::epaint::Primitive::Mesh(triangles) = &job.primitive {
                     // Skip doing anything for the job if there's nothing to render
                     if triangles.vertices.is_empty() || triangles.indices.is_empty() {
                         continue;
@@ -262,14 +262,14 @@ pub fn pass(
 
 unsafe fn record_job_commands(
     encoder: &mut rhi::RenderEncoder,
-    job: &aleph_egui::ClippedPrimitive,
+    job: &egui_api::egui::ClippedPrimitive,
     swap_extent: rhi::Extent2D,
     pixels_per_point: f32,
     vtx_base: usize,
     idx_base: usize,
 ) {
     unsafe {
-        if let aleph_egui::epaint::Primitive::Mesh(triangles) = &job.primitive {
+        if let egui_api::egui::epaint::Primitive::Mesh(triangles) = &job.primitive {
             let scissor_rect = calculate_clip_rect(job, swap_extent, pixels_per_point);
 
             // Reject the command if the scissor rect is 0 as we'll never actually draw anything
@@ -290,7 +290,7 @@ unsafe fn record_job_commands(
 }
 
 fn calculate_clip_rect(
-    job: &aleph_egui::ClippedPrimitive,
+    job: &egui_api::egui::ClippedPrimitive,
     swap_extent: rhi::Extent2D,
     pixels_per_point: f32,
 ) -> rhi::Rect {
@@ -299,22 +299,22 @@ fn calculate_clip_rect(
 
     // Calculate clip offset
     let min = job.clip_rect.min;
-    let min = egui::Pos2 {
+    let min = egui_api::egui::Pos2 {
         x: min.x * pixels_per_point,
         y: min.y * pixels_per_point,
     };
-    let min = egui::Pos2 {
+    let min = egui_api::egui::Pos2 {
         x: min.x.clamp(0.0, width_pixels),
         y: min.y.clamp(0.0, height_pixels),
     };
 
     // Calculate clip extent
     let max = job.clip_rect.max;
-    let max = egui::Pos2 {
+    let max = egui_api::egui::Pos2 {
         x: max.x * pixels_per_point,
         y: max.y * pixels_per_point,
     };
-    let max = egui::Pos2 {
+    let max = egui_api::egui::Pos2 {
         x: max.x.clamp(min.x, width_pixels),
         y: max.y.clamp(min.y, height_pixels),
     };

@@ -40,9 +40,10 @@ use engine_api::plugin::{
 };
 use engine_api::schedule::CoreStage;
 
-use crate::traits::{AEguiHost, AEguiHostPinned, AEguiRenderData, EguiHost, EguiRenderData};
+use crate::api::{AEguiHost, AEguiHostPinned, AEguiRenderData, Egui, IEguiRenderData, RenderData};
+use crate::host::{EguiHost, EguiRenderData};
 use crate::utils::InputManager;
-use crate::{Egui, IEguiRenderData, RenderData};
+
 pub struct PluginEgui();
 
 impl PluginEgui {
@@ -105,7 +106,7 @@ impl IPlugin for PluginEgui {
                             events_ring.as_ref(),
                         );
 
-                        let output = crate::traits::run_frame(
+                        let output = crate::host::run_frame(
                             host_handle.as_ref(),
                             host_pinned_handle.as_ref(),
                             input,

@@ -42,5 +42,6 @@ rust-version.workspace = true
 [dependencies]
 aleph-alloc = { workspace = true }
 aleph-engine-api = { workspace = true }
+aleph-egui-api = { workspace = true }
+
 egui = { workspace = true }
-egui_plot = { workspace = true }

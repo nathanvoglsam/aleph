@@ -32,7 +32,7 @@
 // =================================================================================================
 
 // Re-export useful crates
-pub extern crate aleph_egui as egui;
+pub extern crate aleph_egui_api as egui_api;
 pub extern crate aleph_engine_api as api;
 pub extern crate aleph_magnesium as mg;
 pub extern crate aleph_rhi_api as rhi;

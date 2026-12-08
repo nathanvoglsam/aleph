@@ -38,7 +38,6 @@ mod shaders;
 use std::io::Read;
 use std::sync::Arc;
 
-use ::egui::AEguiRenderData;
 use aleph_magnesium::renderer::builder::RendererBuilder;
 use aleph_magnesium::renderer::render_plane::DefaultRenderPlane;
 use aleph_magnesium::renderer::shader_accessor::ShaderAccessor;
@@ -49,6 +48,7 @@ use api::make_plugin_description_for_crate;
 use api::platform::*;
 use api::plugin::*;
 use api::rhi::ARhiProvider;
+use egui_api::AEguiRenderData;
 use mg::renderer::builder::ApplicationSurface;
 
 use crate::core::async_io::worker::{AsyncLoaderQueue, AsyncLoaderWorker, AsyncLoaderWorkerHandle};

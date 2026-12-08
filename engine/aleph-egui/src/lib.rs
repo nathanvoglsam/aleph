@@ -28,22 +28,11 @@
 //
 
 extern crate aleph_engine_api as engine_api;
-extern crate egui;
 
-pub mod widgets;
+pub extern crate aleph_egui_api as api;
 
-mod iplugin;
-mod traits;
+mod host;
+mod plugin;
 mod utils;
 
-pub use egui::*;
-pub use iplugin::PluginEgui;
-pub use traits::{
-    AEguiHost, AEguiHostPinned, AEguiRenderData, IEguiHost, IEguiHostPinned, IEguiRenderData,
-    RenderData,
-};
-
-pub struct Egui;
-aleph_alloc::new_alloc_category!(Egui, "01992eb2-0738-7fd3-8637-05630397500e");
-
-pub type SystemEgui = aleph_alloc::instrumentation::Instrumented<Egui>;
+pub use plugin::PluginEgui;

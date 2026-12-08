@@ -27,53 +27,14 @@
 // SOFTWARE.
 //
 
-use std::any::Any;
 use std::cell::RefCell;
 use std::ops::DerefMut;
 use std::sync::Mutex;
 
 use aleph_alloc::instrumentation::IAllocationCategory;
-use egui::{ClippedPrimitive, FullOutput, RawInput};
-use engine_api::make_interface_identifier;
+use egui::{FullOutput, RawInput};
 
-use crate::Egui;
-
-///
-/// This interface drives the egui frame and hosts the set of UI callbacks that run within it.
-///
-/// This is the `Send + Sync` variant. It accepts `Send` UI callbacks, so multi-threaded code can
-/// register UI with it. The callbacks themselves still execute on the thread that drives the frame.
-///
-pub trait IEguiHost: Any + Send + Sync {
-    /// Gets a handle to the egui [`egui::Context`].
-    fn get_context(&self) -> egui::Context;
-
-    /// Registers a UI callback.
-    ///
-    /// The callback is queued and will begin running on a subsequent frame.
-    fn add_callback(&self, cb: Box<dyn FnMut(&egui::Context) -> bool + Send>);
-}
-
-make_interface_identifier!(AEguiHost, IEguiHost);
-
-///
-/// This interface drives the egui frame and hosts the set of UI callbacks that run within it.
-///
-/// This is the main-thread-pinned (`!Send`) variant. It accepts `!Send` UI callbacks, which is
-/// useful for state that is not safe to move across threads. The callbacks themselves still execute
-/// on the thread that drives the frame.
-///
-pub trait IEguiHostPinned: Any {
-    /// Gets a handle to the egui [`egui::Context`].
-    fn get_context(&self) -> egui::Context;
-
-    /// Registers a UI callback.
-    ///
-    /// The callback is queued and will begin running on a subsequent frame.
-    fn add_callback(&self, cb: Box<dyn FnMut(&egui::Context) -> bool>);
-}
-
-make_interface_identifier!(AEguiHostPinned, IEguiHostPinned);
+use crate::api::{Egui, IEguiHost, IEguiHostPinned, IEguiRenderData, RenderData};
 
 /// Concrete implementation of `IEguiHost`.
 ///
@@ -129,13 +90,11 @@ pub(crate) fn run_frame(
     pinned: &EguiHostPinned,
     new_input: RawInput,
 ) -> FullOutput {
-    Egui::with(|| {
-        host.flush_pending();
-        pinned.flush_pending();
-        host.ctx.run_pass(new_input, |ctx| {
-            run_callbacks(ctx, &mut host.callbacks.lock().unwrap());
-            run_callbacks(ctx, &mut pinned.callbacks.borrow_mut());
-        })
+    host.flush_pending();
+    pinned.flush_pending();
+    host.ctx.run_pass(new_input, |ctx| {
+        run_callbacks(ctx, &mut host.callbacks.lock().unwrap());
+        run_callbacks(ctx, &mut pinned.callbacks.borrow_mut());
     })
 }
 
@@ -193,28 +152,7 @@ impl IEguiHostPinned for EguiHostPinned {
     }
 }
 
-///
-/// This interface is used as a slot for storing/passing the egui rendering data off to a renderer.
-///
-/// A renderer can choose to support egui by checking for this interface, and using it to get the
-/// current frame's paint jobs.
-///
-pub trait IEguiRenderData: Any + Send + Sync {
-    /// Replace the old paint job data with the newly provided data.
-    fn put(&self, data: RenderData);
-
-    /// Take the current paint job data, leaving an empty job list in its place.
-    fn take(&self) -> RenderData;
-}
-
-make_interface_identifier!(AEguiRenderData, IEguiRenderData);
-
-pub struct RenderData {
-    pub primitives: Vec<ClippedPrimitive>,
-    pub textures_delta: egui::TexturesDelta,
-}
-
-/// Concrete implementation of `IEguiRenderData`
+/// Concrete implementation of `IEguiRenderData`.
 pub struct EguiRenderData {
     slot: Mutex<Option<RenderData>>,
 }

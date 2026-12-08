@@ -41,6 +41,7 @@ members = [
     "engine/aleph-dx12-agility-sdk",
     "engine/aleph-ecs",
     "engine/aleph-egui",
+    "engine/aleph-egui-api",
     "engine/aleph-engine",
     "engine/aleph-engine-api",
     "engine/aleph-engine-build",
@@ -279,6 +280,7 @@ aleph-windows-thread-local = { path = "./engine/aleph-windows-thread-local", ver
 
 # Aleph Plugins
 aleph-egui = { path = "./engine/aleph-egui", version = "0.1" }
+aleph-egui-api = { path = "./engine/aleph-egui-api", version = "0.1" }
 
 # Compile all our third-party dependencies with optimizations even on debug builds. Some crates (mainly math crates)
 # will bring our runtime performance to a crawl when built without optimizations, so we definitely want this enabled.

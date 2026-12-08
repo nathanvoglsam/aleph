@@ -57,6 +57,7 @@ aleph-alloc = { workspace = true, features = [] }
 aleph-engine = { workspace = true }
 aleph-rhi-api = { workspace = true }
 aleph-egui = { workspace = true }
+aleph-egui-api = { workspace = true }
 aleph-profile = { workspace = true, features = [] }
 
 egui_demo_lib = "=0.38.0"

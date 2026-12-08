@@ -67,7 +67,7 @@ impl FrameTimeHistory {
 
     pub fn average_over_window(&self, window: usize) -> f64 {
         // Clamp the mean window to the size of our history window
-        let window = window.max(self.len());
+        let window = window.min(self.len());
 
         let sum: f64 = self.data.iter().rev().take(window).sum();
         let mean = sum / window as f64;

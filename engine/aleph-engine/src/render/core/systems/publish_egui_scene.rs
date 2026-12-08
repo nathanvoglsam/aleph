@@ -41,13 +41,13 @@ use crate::render::egui::font_texture::EguiFontTexture;
 
 pub struct PublishEguiSceneSystem {
     font_texture: EguiFontTexture,
-    render_data: Arc<dyn egui::IEguiRenderData>,
+    render_data: Arc<dyn egui_api::IEguiRenderData>,
 }
 
 impl PublishEguiSceneSystem {
     pub const LABEL: Label = make_label!("render::PublishEguiSceneSystem");
 
-    pub fn new(render_data: Arc<dyn egui::IEguiRenderData>) -> Self {
+    pub fn new(render_data: Arc<dyn egui_api::IEguiRenderData>) -> Self {
         Self {
             font_texture: EguiFontTexture::new(),
             render_data,
@@ -78,7 +78,7 @@ impl PublishEguiSceneSystem {
             .textures_delta
             .set
             .iter()
-            .filter(|(id, _)| **id == egui::TextureId::Managed(0))
+            .filter(|(id, _)| **id == egui_api::egui::TextureId::Managed(0))
             .map(|(_, delta)| delta.as_slice());
         self.font_texture
             .update_font_texture(&mut renderer, font_updates);

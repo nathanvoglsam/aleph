@@ -36,7 +36,7 @@ use engine_api::sdl3::event::{Event, WindowEvent};
 use engine_api::sdl3::keyboard::{Keycode, Mod, Scancode};
 use engine_api::sdl3::mouse::{MouseButton, MouseWheelDirection};
 
-use crate::Egui;
+use crate::api::Egui;
 
 /// Stateful input/output translator between the SDL3 event stream and egui.
 pub struct InputManager {

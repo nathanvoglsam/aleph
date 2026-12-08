@@ -28,14 +28,14 @@
 //
 
 use aleph_alloc::instrumentation::Instrumented;
-use aleph_egui::Egui;
 use aleph_magnesium::renderer::{Renderer, SimpleTextureOptions};
 use aleph_magnesium::resource::texture::TextureHandle;
 use aleph_magnesium::resource::texture::physical::PhysicalTextureDesc;
 use aleph_magnesium::resource::texture::simple::SimpleTextureLayout;
 use aleph_magnesium::resource_loader::mip_upload::MipUploadDesc;
-use egui::epaint::ImageDelta;
-use egui::{ColorImage, ImageData};
+use egui_api::Egui;
+use egui_api::egui::epaint::ImageDelta;
+use egui_api::egui::{ColorImage, ImageData};
 use mg::resource::texture::single::SingleTextureDesc;
 
 pub struct EguiFontTexture {
