@@ -33,6 +33,7 @@ mod frame_timer;
 mod gamepad;
 mod keyboard;
 mod mouse;
+mod url;
 mod vfs;
 mod window;
 
@@ -43,5 +44,6 @@ pub use gamepad::*;
 pub use keyboard::{AKeyboard, IKeyboard, IKeyboardStateLock, KeyCode, ScanCode};
 pub use mouse::{AMouse, Cursor, IMouse, MouseState};
 pub use raw_window_handle::*;
+pub use url::{AOpenUrl, IOpenUrl};
 pub use vfs::ARouter;
 pub use window::{AWindow, IWindow};

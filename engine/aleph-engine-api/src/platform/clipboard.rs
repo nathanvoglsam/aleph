@@ -28,7 +28,6 @@
 //
 
 use std::any::Any;
-use std::ffi::{CStr, CString};
 
 ///
 /// This interface represents the API expected of something that gives the engine access to a
@@ -46,22 +45,44 @@ pub trait IClipboard: Any + 'static {
     fn get(&self) -> Option<String>;
 
     ///
-    /// Gets the current clipboard text, if there is some. This will still allocate, but the null
-    /// terminator will be preserved in case it is needed.
-    ///
-    fn get_null_terminated(&self) -> Option<CString>;
-
-    ///
     /// Sets the current clipboard text
     ///
     fn set(&self, value: &str);
 
     ///
-    /// Sets the current clipboard text with an already null terminated string.
+    /// Gets the current primary selection text, if there is some.
     ///
-    /// This could potentially save on an allocation if needed
+    /// This is only relevant on X11 and Wayland, where the primary selection is a separate
+    /// clipboard-like store that can be pasted with the middle mouse button. On platforms without
+    /// a primary selection this will simply return `None`.
     ///
-    fn set_null_terminated(&self, value: &CStr);
+    fn get_primary_selection(&self) -> Option<String>;
+
+    ///
+    /// Sets the current primary selection text.
+    ///
+    /// See [`IClipboard::get_primary_selection`] for a description of the primary selection. This
+    /// is a no-op on platforms without a primary selection.
+    ///
+    fn set_primary_selection(&self, value: &str);
+
+    ///
+    /// Sets the current clipboard to the provided RGBA8 image.
+    ///
+    /// `rgba` is tightly packed, with `width * height * 4` bytes. Returns `true` if the image was
+    /// successfully placed on the clipboard, or `false` if the platform does not support image
+    /// clipboard contents.
+    ///
+    fn set_image(&self, rgba: &[u8], width: u32, height: u32) -> bool;
+
+    ///
+    /// Gets the current clipboard image, if the clipboard contains one.
+    ///
+    /// Returns `None` if the clipboard does not contain an image, or if the platform does not
+    /// support reading image clipboard contents. The returned tuple is `(rgba, width, height)`,
+    /// where `rgba` is tightly packed `width * height * 4` bytes.
+    ///
+    fn get_image(&self) -> Option<(Vec<u8>, u32, u32)>;
 }
 
 crate::make_interface_identifier!(AClipboard, IClipboard);

@@ -30,20 +30,35 @@
 use aleph_alloc::instrumentation::IAllocationCategory;
 use egui::{ViewportId, ViewportInfo};
 use engine_api::platform::{
-    Cursor, EventsRingCursor, IClipboard, IEventsRing, IFrameTimer, IMouse, IWindow,
+    Cursor, EventsRingCursor, IClipboard, IEventsRing, IFrameTimer, IMouse, IOpenUrl, IWindow,
 };
-use engine_api::sdl3::event::Event;
+use engine_api::sdl3::event::{Event, WindowEvent};
 use engine_api::sdl3::keyboard::{Keycode, Mod, Scancode};
 use engine_api::sdl3::mouse::{MouseButton, MouseWheelDirection};
 
 use crate::Egui;
 
+/// Stateful input/output translator between the SDL3 event stream and egui.
 pub struct InputManager {
-    pub modifiers: egui::Modifiers,
-    pub content_scale: f32,
+    modifiers: egui::Modifiers,
+    content_scale: f32,
+    pointer_pos_in_points: Option<egui::Pos2>,
+    focused: bool,
 }
 
 impl InputManager {
+    pub fn new(window: &dyn IWindow) -> Self {
+        Self {
+            modifiers: egui::Modifiers::default(),
+            content_scale: window.current_content_scale(),
+            pointer_pos_in_points: None,
+            // A freshly created window typically has focus. Start focused so egui accepts input
+            // immediately, matching the previous behavior; `FocusGained`/`FocusLost` will correct
+            // this as the window's focus actually changes.
+            focused: true,
+        }
+    }
+
     pub fn update_window_state(&mut self, window: &dyn IWindow) {
         self.content_scale = window.current_content_scale();
     }
@@ -66,7 +81,8 @@ impl InputManager {
             window_size.0 as f32 / self.content_scale,
             window_size.1 as f32 / self.content_scale,
         );
-        let screen_rect = Some(egui::Rect::from_min_size(Default::default(), screen_rect));
+        let screen_rect = (screen_rect.x > 0.0 && screen_rect.y > 0.0)
+            .then(|| egui::Rect::from_min_size(Default::default(), screen_rect));
 
         let viewport_info = ViewportInfo {
             native_pixels_per_point: Some(window.current_display_scale()),
@@ -79,6 +95,7 @@ impl InputManager {
             screen_rect,
             time: Some(frame_timer.elapsed_time()),
             predicted_dt: 1.0 / 60_f32,
+            focused: self.focused,
             events,
             ..Default::default()
         }
@@ -105,7 +122,23 @@ impl InputManager {
         out: &mut Vec<egui::Event>,
     ) {
         match event {
-            Event::Window { .. } => {}
+            Event::Window { win_event, .. } => match win_event {
+                WindowEvent::FocusGained => {
+                    self.focused = true;
+                    out.push(egui::Event::WindowFocused(true));
+                }
+                WindowEvent::FocusLost => {
+                    self.focused = false;
+                    // Avoid sticky modifiers when focus is lost (egui clears its own copy too).
+                    self.modifiers = egui::Modifiers::default();
+                    out.push(egui::Event::WindowFocused(false));
+                }
+                WindowEvent::MouseLeave => {
+                    self.pointer_pos_in_points = None;
+                    out.push(egui::Event::PointerGone);
+                }
+                _ => {}
+            },
             Event::KeyDown {
                 keycode,
                 scancode,
@@ -113,32 +146,42 @@ impl InputManager {
                 repeat,
                 ..
             } => {
-                self.modifiers = translate_modifiers(keymod);
+                self.update_modifiers(keymod, out);
 
-                // Add an event for copy paste
-                if self.modifiers.command {
-                    if keycode == Some(Keycode::C) {
-                        out.push(egui::Event::Copy);
-                    }
-                    if keycode == Some(Keycode::X) {
+                // Clipboard shortcuts first. These are matched against the logical key, falling
+                // back to the physical key for keyboard layouts without Latin characters.
+                let key = keycode
+                    .map(translate_key_code)
+                    .or_else(|| scancode.map(translate_scancode_code))
+                    .flatten();
+                if let Some(active_key) = key {
+                    if is_cut_command(self.modifiers, active_key) {
                         out.push(egui::Event::Cut);
-                    }
-                    if keycode == Some(Keycode::V) {
+                    } else if is_copy_command(self.modifiers, active_key) {
+                        out.push(egui::Event::Copy);
+                    } else if is_paste_command(self.modifiers, active_key) {
                         if let Some(text) = clipboard.get() {
-                            out.push(egui::Event::Paste(text));
+                            let text = text.replace("\r\n", "\n");
+                            if !text.is_empty() {
+                                out.push(egui::Event::Paste(text));
+                            }
+                        } else if let Some((rgba, width, height)) = clipboard.get_image() {
+                            out.push(egui::Event::PasteImage(std::sync::Arc::new(
+                                egui::ColorImage::from_rgba_unmultiplied(
+                                    [width as usize, height as usize],
+                                    &rgba,
+                                ),
+                            )));
                         }
+                    } else {
+                        out.push(egui::Event::Key {
+                            key: active_key,
+                            physical_key: scancode.map(translate_scancode_code).flatten(),
+                            pressed: true,
+                            repeat,
+                            modifiers: self.modifiers,
+                        });
                     }
-                }
-
-                if let Some(key) = keycode.map(translate_key_code).flatten() {
-                    let event = egui::Event::Key {
-                        key,
-                        physical_key: scancode.map(translate_scancode_code).flatten(),
-                        pressed: true,
-                        repeat,
-                        modifiers: self.modifiers,
-                    };
-                    out.push(event);
                 }
             }
             Event::KeyUp {
@@ -148,7 +191,7 @@ impl InputManager {
                 repeat,
                 ..
             } => {
-                self.modifiers = translate_modifiers(keymod);
+                self.update_modifiers(keymod, out);
 
                 if let Some(key) = keycode.map(translate_key_code).flatten() {
                     let event = egui::Event::Key {
@@ -163,22 +206,35 @@ impl InputManager {
                 }
             }
             Event::TextEditing { .. } => {
-                // TODO: what about this?
+                // IME editing is not supported.
             }
             Event::TextInput { text, .. } => {
-                let event = egui::Event::Text(text);
-                out.push(event);
+                let is_cmd =
+                    self.modifiers.ctrl || self.modifiers.command || self.modifiers.mac_cmd;
+                if !text.is_empty() && !is_cmd && text.chars().all(is_printable_char) {
+                    out.push(egui::Event::Text(text));
+                }
             }
             Event::MouseMotion { x, y, .. } => {
                 let pos = egui::Pos2::new(x / self.content_scale, y / self.content_scale);
-                let event = egui::Event::PointerMoved(pos);
-                out.push(event);
+                self.pointer_pos_in_points = Some(pos);
+                out.push(egui::Event::PointerMoved(pos));
             }
             Event::MouseButtonDown {
                 mouse_btn, x, y, ..
             } => {
                 if let Some(button) = translate_mouse_button(mouse_btn) {
                     let pos = egui::Pos2::new(x / self.content_scale, y / self.content_scale);
+                    self.pointer_pos_in_points = Some(pos);
+
+                    // Middle-click pastes the PRIMARY selection on X11 and Wayland.
+                    if button == egui::PointerButton::Middle
+                        && let Some(text) = clipboard.get_primary_selection()
+                        && !text.is_empty()
+                    {
+                        out.push(egui::Event::MiddleClickPaste { pos, text });
+                    }
+
                     let event = egui::Event::PointerButton {
                         pos,
                         button,
@@ -193,6 +249,7 @@ impl InputManager {
             } => {
                 if let Some(button) = translate_mouse_button(mouse_btn) {
                     let pos = egui::Pos2::new(x / self.content_scale, y / self.content_scale);
+                    self.pointer_pos_in_points = Some(pos);
                     let event = egui::Event::PointerButton {
                         pos,
                         button,
@@ -261,34 +318,118 @@ impl InputManager {
             _ => {}
         }
     }
+
+    fn update_modifiers(&mut self, keymod: Mod, out: &mut Vec<egui::Event>) {
+        let new = translate_modifiers(keymod);
+        if new != self.modifiers {
+            self.modifiers = new;
+            out.push(egui::Event::ModifiersChanged(new));
+        }
+    }
 }
 
 pub fn process_egui_output(
     output: egui::PlatformOutput,
     mouse: &dyn IMouse,
     clipboard: &dyn IClipboard,
+    open_url: &dyn IOpenUrl,
 ) {
     for command in output.commands {
         match command {
             egui::OutputCommand::CopyText(text) => clipboard.set(&text),
-            egui::OutputCommand::TextSelectionSettled(_) => {}
-            egui::OutputCommand::CopyImage(_color_image) => {}
-            egui::OutputCommand::OpenUrl(_open_url) => {}
+            egui::OutputCommand::TextSelectionSettled(text) => {
+                clipboard.set_primary_selection(&text);
+            }
+            egui::OutputCommand::CopyImage(color_image) => {
+                let [w, h] = color_image.resolution();
+                // `pixels` are premultiplied alpha; convert them back to straight RGBA so the
+                // clipboard holds a conventional image.
+                let rgba: Vec<u8> = color_image
+                    .pixels()
+                    .iter()
+                    .flat_map(|c| c.to_srgba_unmultiplied())
+                    .collect();
+                let _ = clipboard.set_image(&rgba, w as u32, h as u32);
+            }
+            egui::OutputCommand::OpenUrl(open_url_command) => {
+                open_url.open_url(&open_url_command.url);
+            }
         }
     }
 
-    match output.cursor_icon {
-        egui::CursorIcon::Default => mouse.set_cursor(Cursor::Arrow),
-        egui::CursorIcon::PointingHand => mouse.set_cursor(Cursor::Hand),
-        egui::CursorIcon::ResizeHorizontal => mouse.set_cursor(Cursor::SizeWE),
-        egui::CursorIcon::ResizeNeSw => mouse.set_cursor(Cursor::SizeNESW),
-        egui::CursorIcon::ResizeNwSe => mouse.set_cursor(Cursor::SizeNWSE),
-        egui::CursorIcon::ResizeVertical => mouse.set_cursor(Cursor::SizeNS),
-        egui::CursorIcon::Text => mouse.set_cursor(Cursor::IBeam),
-        egui::CursorIcon::Grab => mouse.set_cursor(Cursor::Arrow),
-        egui::CursorIcon::Grabbing => mouse.set_cursor(Cursor::Arrow),
-        _ => mouse.set_cursor(Cursor::Arrow),
+    mouse.set_cursor(translate_cursor(output.cursor_icon));
+}
+
+fn translate_cursor(cursor_icon: egui::CursorIcon) -> Cursor {
+    match cursor_icon {
+        egui::CursorIcon::None => Cursor::No,
+
+        egui::CursorIcon::Default
+        | egui::CursorIcon::ContextMenu
+        | egui::CursorIcon::Help
+        | egui::CursorIcon::Grab
+        | egui::CursorIcon::Grabbing
+        | egui::CursorIcon::Move
+        | egui::CursorIcon::Cell
+        | egui::CursorIcon::Copy
+        | egui::CursorIcon::Alias => Cursor::Arrow,
+
+        egui::CursorIcon::PointingHand => Cursor::Hand,
+        egui::CursorIcon::Text | egui::CursorIcon::VerticalText => Cursor::IBeam,
+        egui::CursorIcon::Crosshair => Cursor::Crosshair,
+        egui::CursorIcon::Wait => Cursor::Wait,
+        egui::CursorIcon::Progress => Cursor::WaitArrow,
+
+        egui::CursorIcon::NotAllowed | egui::CursorIcon::NoDrop => Cursor::No,
+
+        egui::CursorIcon::ResizeHorizontal
+        | egui::CursorIcon::ResizeEast
+        | egui::CursorIcon::ResizeWest
+        | egui::CursorIcon::ResizeColumn => Cursor::SizeWE,
+
+        egui::CursorIcon::ResizeVertical
+        | egui::CursorIcon::ResizeNorth
+        | egui::CursorIcon::ResizeSouth
+        | egui::CursorIcon::ResizeRow => Cursor::SizeNS,
+
+        egui::CursorIcon::ResizeNeSw => Cursor::SizeNESW,
+        egui::CursorIcon::ResizeNwSe => Cursor::SizeNWSE,
+
+        egui::CursorIcon::ResizeSouthEast
+        | egui::CursorIcon::ResizeSouthWest
+        | egui::CursorIcon::ResizeNorthWest
+        | egui::CursorIcon::ResizeNorthEast => Cursor::SizeAll,
+
+        egui::CursorIcon::AllScroll | egui::CursorIcon::ZoomIn | egui::CursorIcon::ZoomOut => {
+            Cursor::SizeAll
+        }
     }
+}
+
+fn is_printable_char(chr: char) -> bool {
+    let is_in_private_use_area = '\u{e000}' <= chr && chr <= '\u{f8ff}'
+        || '\u{f0000}' <= chr && chr <= '\u{ffffd}'
+        || '\u{100000}' <= chr && chr <= '\u{10fffd}';
+
+    !is_in_private_use_area && !chr.is_ascii_control()
+}
+
+fn is_cut_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
+    keycode == egui::Key::Cut
+        || (modifiers.command_only() && keycode == egui::Key::X)
+        || (cfg!(target_os = "windows") && modifiers.shift && keycode == egui::Key::Delete)
+}
+
+fn is_copy_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
+    keycode == egui::Key::Copy
+        || (modifiers.command_only() && keycode == egui::Key::C)
+        || (cfg!(target_os = "windows") && modifiers.ctrl && keycode == egui::Key::Insert)
+}
+
+fn is_paste_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
+    keycode == egui::Key::Paste
+        || (modifiers.command_only() && keycode == egui::Key::V)
+        || (cfg!(target_os = "windows") && modifiers.shift && keycode == egui::Key::Insert)
 }
 
 pub const fn translate_mouse_button(button: MouseButton) -> Option<egui::PointerButton> {

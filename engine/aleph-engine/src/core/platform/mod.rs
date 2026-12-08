@@ -34,6 +34,7 @@ mod gamepad;
 mod keyboard;
 mod mouse;
 mod sdl_alloc_wrapper;
+mod url;
 mod window;
 
 use std::cell::RefCell;
@@ -49,8 +50,8 @@ use aleph_vfs::directory_layer::DirectoryLayer;
 use aleph_vfs::{LayerDesc, Router};
 use api::label::make_label;
 use api::platform::{
-    AClipboard, AEventsRing, AFrameTimer, AGamepads, AKeyboard, AMouse, ARouter, AWindow, Cursor,
-    EventsRingCursor,
+    AClipboard, AEventsRing, AFrameTimer, AGamepads, AKeyboard, AMouse, AOpenUrl, ARouter, AWindow,
+    Cursor, EventsRingCursor,
 };
 use api::plugin::{
     IPlugin, IPluginRegistrar, IQuitHandle, IRegistryAccessor, PluginDescription, Provides,
@@ -64,6 +65,7 @@ pub use keyboard::Keyboard;
 pub use mouse::Mouse;
 pub use sdl_alloc_wrapper::set_memory_functions;
 use sdl3::mouse::SystemCursor;
+pub use url::OpenUrl;
 pub use window::Window;
 
 use crate::core::alloc::EngineRoot;
@@ -77,6 +79,7 @@ pub(crate) struct Objects {
     pub(crate) keyboard: Option<Arc<Keyboard>>,
     pub(crate) gamepads: Option<Arc<Gamepads>>,
     pub(crate) clipboard: Option<Arc<Clipboard>>,
+    pub(crate) open_url: Option<Arc<OpenUrl>>,
 }
 
 pub(crate) struct CorePlatform {
@@ -123,6 +126,7 @@ impl IPlugin for CorePlatform {
         registrar.provides::<AKeyboard>(Provides::Always);
         registrar.provides::<AGamepads>(Provides::Always);
         registrar.provides::<AClipboard>(Provides::Always);
+        registrar.provides::<AOpenUrl>(Provides::Always);
         registrar.provides::<ARouter>(Provides::Always);
         registrar.provides::<AEventsRing>(Provides::Always);
     }
@@ -181,11 +185,8 @@ impl IPlugin for CorePlatform {
         let (window, sdl_window) = Window::new(&sdl_video, "test");
         let keyboard = Keyboard::new();
         let gamepads = Gamepads::new();
-        let clipboard = unsafe {
-            // Safety: We always call this on the main thread currently.
-            //         However, we don't guarantee it based on the interface. Might want to fix?
-            Clipboard::new()
-        };
+        let clipboard = Clipboard::new(sdl_video.clipboard());
+        let open_url = OpenUrl::new(&sdl);
 
         // Update our SDL3 handle storages with the created handles
         let mut sdl_o = self.sdl.borrow_mut();
@@ -231,6 +232,7 @@ impl IPlugin for CorePlatform {
             keyboard: Some(keyboard),
             gamepads: Some(gamepads),
             clipboard: Some(clipboard),
+            open_url: Some(open_url),
         };
 
         let mut input_handler = InputCollector {
@@ -272,6 +274,9 @@ impl IPlugin for CorePlatform {
         objects.clipboard.inspect(|v| {
             registry.provide(AClipboard(v.clone()));
         });
+        objects.open_url.inspect(|v| {
+            registry.provide(AOpenUrl(v.clone()));
+        });
         self.vfs
             .as_ref()
             .inspect(|&v| registry.provide(ARouter(v.clone())));
@@ -293,6 +298,18 @@ fn init_cursor_map() -> HashMap<Cursor, sdl3::mouse::Cursor> {
     cursors.insert(
         Cursor::IBeam,
         sdl3::mouse::Cursor::from_system(SystemCursor::IBeam).unwrap(),
+    );
+    cursors.insert(
+        Cursor::Wait,
+        sdl3::mouse::Cursor::from_system(SystemCursor::Wait).unwrap(),
+    );
+    cursors.insert(
+        Cursor::Crosshair,
+        sdl3::mouse::Cursor::from_system(SystemCursor::Crosshair).unwrap(),
+    );
+    cursors.insert(
+        Cursor::WaitArrow,
+        sdl3::mouse::Cursor::from_system(SystemCursor::WaitArrow).unwrap(),
     );
     cursors.insert(
         Cursor::SizeAll,

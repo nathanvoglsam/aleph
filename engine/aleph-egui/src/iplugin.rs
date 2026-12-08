@@ -35,7 +35,7 @@ use egui::ClippedPrimitive;
 use engine_api::label::make_label;
 use engine_api::make_plugin_description_for_crate;
 use engine_api::platform::{
-    AClipboard, AEventsRing, AFrameTimer, AMouse, AWindow, EventsRingCursor,
+    AClipboard, AEventsRing, AFrameTimer, AMouse, AOpenUrl, AWindow, EventsRingCursor,
 };
 use engine_api::plugin::{
     IPlugin, IPluginRegistrar, IRegistryAccessor, InitOrder, PluginDescription, Provides,
@@ -73,6 +73,7 @@ impl IPlugin for PluginEgui {
         registrar.requires::<AFrameTimer>(InitOrder::After);
         registrar.requires::<AEventsRing>(InitOrder::After);
         registrar.requires::<AClipboard>(InitOrder::After);
+        registrar.requires::<AOpenUrl>(InitOrder::After);
     }
 
     fn on_init(&mut self, registry: &mut dyn IRegistryAccessor) {
@@ -84,6 +85,7 @@ impl IPlugin for PluginEgui {
         let frame_timer = registry.get_interface::<AFrameTimer>().unwrap().get();
         let events_ring = registry.get_interface::<AEventsRing>().unwrap().get();
         let clipboard = registry.get_interface::<AClipboard>().unwrap().get();
+        let open_url = registry.get_interface::<AOpenUrl>().unwrap().get();
 
         let pre_update_frame_timer = frame_timer.clone();
         let pre_update_ctx = context_provider.clone();
@@ -91,10 +93,7 @@ impl IPlugin for PluginEgui {
         let pre_update_events = events_ring.clone();
         let pre_update_clipboard = clipboard.clone();
         let mut pre_update_events_cursor = EventsRingCursor::new();
-        let mut pre_update_input_manager = InputManager {
-            modifiers: Default::default(),
-            content_scale: window.current_content_scale(),
-        };
+        let mut pre_update_input_manager = InputManager::new(window.as_ref());
         registry
             .core()
             .schedule
@@ -118,6 +117,7 @@ impl IPlugin for PluginEgui {
         let post_update_mouse = mouse.clone();
         let post_update_rnd = render_data.clone();
         let post_update_ctx = context_provider.clone();
+        let post_update_open_url = open_url.clone();
         registry
             .core()
             .schedule
@@ -130,9 +130,15 @@ impl IPlugin for PluginEgui {
 
                     let mouse = post_update_mouse.deref();
                     let clipboard = clipboard.deref();
+                    let open_url = post_update_open_url.deref();
 
                     let output = context_provider.end_frame();
-                    crate::utils::process_egui_output(output.platform_output, mouse, clipboard);
+                    crate::utils::process_egui_output(
+                        output.platform_output,
+                        mouse,
+                        clipboard,
+                        open_url,
+                    );
 
                     let egui_ctx = context_provider.get_context();
                     let jobs: Vec<ClippedPrimitive> =

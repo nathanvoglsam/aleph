@@ -69,6 +69,9 @@ crate::make_interface_identifier!(AMouse, IMouse);
 pub enum Cursor {
     Arrow,
     IBeam,
+    Wait,
+    Crosshair,
+    WaitArrow,
     SizeAll,
     SizeNS,
     SizeWE,
