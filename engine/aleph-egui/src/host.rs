@@ -31,10 +31,9 @@ use std::cell::RefCell;
 use std::ops::DerefMut;
 use std::sync::Mutex;
 
-use aleph_alloc::instrumentation::IAllocationCategory;
 use egui::{FullOutput, RawInput};
 
-use crate::api::{Egui, IEguiHost, IEguiHostPinned, IEguiRenderData, RenderData};
+use crate::api::{IEguiHost, IEguiHostPinned, IEguiRenderData, RenderData};
 
 /// Concrete implementation of `IEguiHost`.
 ///
