@@ -32,6 +32,7 @@ use std::mem::{ManuallyDrop, size_of};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
+use aleph_alloc::blink_alloc::{Blink, BlinkAlloc};
 use aleph_alloc::instrumentation::IAllocationCategory;
 use aleph_alloc::polyfills::drain::drain_vec;
 use aleph_object_system::{ArcObject, Object};
@@ -40,7 +41,6 @@ use aleph_rhi_impl_utils::owned_desc::OwnedTextureDesc;
 use aleph_rhi_impl_utils::{
     Rhi, RhiRoot, abort_on_unwind, manually_drop, try_clone_value_into_slot,
 };
-use blink_alloc::{Blink, BlinkAlloc};
 use parking_lot::Mutex;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;

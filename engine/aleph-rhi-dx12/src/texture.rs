@@ -35,12 +35,12 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 
 use aleph_alloc::BHashMap;
+use aleph_alloc::blink_alloc::{Blink, BlinkAlloc};
 use aleph_gpu_allocator::GpuAllocation;
 use aleph_object_system::unsafe_impl_iobject;
 use aleph_rhi_api::*;
 use aleph_rhi_impl_utils::owned_desc::OwnedTextureDesc;
 use aleph_rhi_impl_utils::{RhiRoot, abort_on_unwind, try_clone_value_into_slot};
-use blink_alloc::{Blink, BlinkAlloc};
 use parking_lot::Mutex;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;

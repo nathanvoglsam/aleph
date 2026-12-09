@@ -181,7 +181,6 @@ ctor = "1"
 
 ## Memory Alloc and Containers
 allocator-api2 = "0.2"
-blink-alloc = { version = "0.3" }
 hashbrown = { version = "0.17", features = ["allocator-api2"] }
 arrayvec = "0.7"
 smallbox = "0.8"

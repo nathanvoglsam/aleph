@@ -33,13 +33,13 @@ use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
+use aleph_alloc::blink_alloc::BlinkAlloc;
 use aleph_alloc::instrumentation::IAllocationCategory;
 use aleph_alloc::offset_allocator::OffsetAllocator;
 use aleph_rhi_api::*;
 use aleph_rhi_impl_utils::parameter_block_pool::{IBlockFactory, ParameterBlockPool};
 use aleph_rhi_impl_utils::{Rhi, abort_on_unwind};
 use allocator_api2::alloc::{Allocator, Global};
-use blink_alloc::BlinkAlloc;
 use windows::utils::GPUDescriptorHandle;
 
 use crate::device::Device;

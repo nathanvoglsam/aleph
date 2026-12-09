@@ -40,6 +40,6 @@ documentation.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+aleph-alloc = { workspace = true }
 aleph-identity-hasher = { workspace = true }
-blink-alloc = { workspace = true }
 parking_lot = { workspace = true }

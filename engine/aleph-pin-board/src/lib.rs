@@ -179,7 +179,7 @@ impl<'a> From<&'a PinBoard> for ImmutablePinBoardRef<'a> {
 
 struct Table {
     /// The bump allocator arena used to allocate any newly inserted object
-    pub arena: blink_alloc::Blink,
+    pub arena: aleph_alloc::blink_alloc::Blink,
 
     /// The table that maps TypeId -> object
     pub table: HashMap<TypeId, NonNull<()>>,
