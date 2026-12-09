@@ -60,7 +60,7 @@ pub fn cpu_vendor() -> &'static str {
 
     #[cfg(target_arch = "aarch64")]
     {
-        return sys_info::cpu_vendor(&sys_info::SYSTEM_INFO);
+        return sys_info::cpu_vendor(sys_info::SYSTEM_INFO.as_ref());
     }
 
     unimplemented!()
@@ -81,7 +81,7 @@ pub fn cpu_brand() -> &'static str {
 
     #[cfg(target_arch = "aarch64")]
     {
-        return sys_info::cpu_brand(&sys_info::SYSTEM_INFO);
+        return sys_info::cpu_brand(sys_info::SYSTEM_INFO.as_ref());
     }
 
     unimplemented!()
