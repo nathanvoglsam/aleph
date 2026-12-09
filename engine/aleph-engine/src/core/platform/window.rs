@@ -297,9 +297,7 @@ impl Drop for Window {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         unsafe {
             use sdl3::sys::metal::SDL_Metal_DestroyView;
-            let state = self.state.write();
-
-            match &state.window_handle {
+            match &self.window_handle {
                 RawWindowHandle::UiKit(v) => {
                     SDL_Metal_DestroyView(v.ui_view.as_ptr());
                 }
